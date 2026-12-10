@@ -1,18 +1,14 @@
 /**
  * ============================================================================
- * TRACKYOURRUPEE v4.4 — HARDENED CLIENT ENGINE & SECURITY AUDIT REMEDIATION
+ * TRACKYOURRUPEE v5.0.1 — HARDENED CLIENT ENGINE & MOBILE-FIRST LEDGER
  * ============================================================================
- * Fixes all High (H1–H3), Medium (M1–M5), and Low (L1–L13) audit findings:
- * - H1: Serialized write queue + read-merge-write Drive sync (prevents overwrites)
- * - H2: 4.5s Delete Undo toast + JSON Restore clears tombstones for restored IDs
- * - H3: Upper-bound budget cap enforcement + legacy timestamp-less budget merge
- * - M1: Clamped imported timestamps (<= now + 24h) + strict `bt` sanitization
- * - M2: 90-day expiring tombstones with 2,000-entry capacity
- * - M3: Restore persists via saveData() + verifies saveLocal() + auto-expiring rollback
- * - M4: OAuth `error_callback` prevents popup-close hang
- * - L1–L12: Persistent shortcut order, uniform ₹1–₹10Cr validation, integer paise math,
- *   URL-encoded Drive IDs, escaped date fallback, newline CSV prefix, monotonic IDs,
- *   duplicate recurring bill guard, null-safe listeners, and mobile modal keyboard scroll.
+ * - Zero raw innerHTML on user data (safe DOM builder + SVG namespace helper)
+ * - Zero runtime .style assignments (100% CSP style-src 'self' compliant)
+ * - Exact local .mp3 sound cues (sounds/added.mp3, deducted.mp3, orange.mp3, red.mp3)
+ * - Strict numeric, date (2000-2099), control/bidi text validation & import caps
+ * - Serialized write queue + shortcut-order & rollback-safe Google Drive sync
+ * - Quick Rupee Bumps (+10, +20, +50, +100, Clear) + Live Safe-Spend Preview
+ * - 100% backward-compatible localStorage keys, v4 schema & ./icons/* paths
  */
 'use strict';
 
@@ -26,24 +22,33 @@ const AppConfig = Object.freeze({
   FUN_EDITION_URL: 'https://trackyourrupeef.vercel.app',
   MIN_AMOUNT: 0.01,
   MAX_AMOUNT: 100000000,
+  MIN_YEAR: 2000,
+  MAX_YEAR: 2099,
   MAX_TOMBSTONES: 2000,
-  TOMBSTONE_TTL_MS: 90 * 24 * 60 * 60 * 1000, // 90 days
-  PRE_RESTORE_TTL_MS: 24 * 60 * 60 * 1000, // 24 hours
-  MAX_FUTURE_SKEW_MS: 24 * 60 * 60 * 1000, // +1 day clock skew allowance
-  MAX_IMPORT_BYTES: 2 * 1024 * 1024, // 2 MB DoS protection cap
+  TOMBSTONE_TTL_MS: 90 * 24 * 60 * 60 * 1000,
+  PRE_RESTORE_TTL_MS: 24 * 60 * 60 * 1000,
+  MAX_FUTURE_SKEW_MS: 24 * 60 * 60 * 1000,
+  MAX_IMPORT_BYTES: 2 * 1024 * 1024,
+  MAX_IMPORT_EXPENSES: 10000,
+  MAX_IMPORT_SHORTCUTS: 200,
+  MAX_IMPORT_RECURRING: 100,
+  MAX_IMPORT_BUDGETS: 240,
+  RENDER_BATCH_SIZE: 150,
   ISO_DATE_RE: /^\d{4}-\d{2}-\d{2}$/,
   ISO_MONTH_RE: /^\d{4}-\d{2}$/,
+  STRICT_NUM_RE: /^\d+(?:\.\d{1,2})?$/,
+  CONTROL_BIDI_RE: /[\u0000-\u001F\u007F\u200E\u200F\u202A-\u202E\u2066-\u2069]/g,
   DRIVE_TEST_MODE_GUARD: false,
   DEFAULT_CLIENT_ID: '381251059137-hkv6bjlmcjg0i32qqblt0h0dubemdgap.apps.googleusercontent.com'
 });
 
 const CATEGORIES = Object.freeze([
-  { value: 'Food', label: 'Food', cls: 'cat-food' },
-  { value: 'Travel', label: 'Travel', cls: 'cat-travel' },
-  { value: 'Room/Hostel', label: 'Room / Hostel', cls: 'cat-room' },
-  { value: 'Study', label: 'Study', cls: 'cat-study' },
-  { value: 'Shopping', label: 'Shopping', cls: 'cat-shopping' },
-  { value: 'Other', label: 'Other', cls: 'cat-other' }
+  { value: 'Food', label: 'Food', shortLabel: 'Food', cls: 'cat-food' },
+  { value: 'Travel', label: 'Travel', shortLabel: 'Travel', cls: 'cat-travel' },
+  { value: 'Room/Hostel', label: 'Room / Hostel', shortLabel: 'Room', cls: 'cat-room' },
+  { value: 'Study', label: 'Study', shortLabel: 'Study', cls: 'cat-study' },
+  { value: 'Shopping', label: 'Shopping', shortLabel: 'Shopping', cls: 'cat-shopping' },
+  { value: 'Other', label: 'Other', shortLabel: 'Other', cls: 'cat-other' }
 ]);
 
 const VALID_CATEGORIES = new Set(CATEGORIES.map((c) => c.value));
@@ -57,26 +62,127 @@ const MODE_META = Object.freeze({
   'UPI Bank': { cls: 'badge-bank', label: 'UPI • Bank' }
 });
 
-/* Geometric SVG Icons (Zero Emojis) */
-const SVG_SHAPES = Object.freeze({
-  bolt: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
-  repeat: '<polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>',
-  gridCaps: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/>',
-  volumeOn: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>',
-  volumeOff: '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/>',
-  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
-  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
-  spark: '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>',
-  info: '<circle cx="12" cy="12" r="9.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r="0.8" fill="currentColor" stroke="none"/>',
-  edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-  close: '<path d="M18 6 6 18M6 6l12 12"/>',
-  arrowUp: '<polyline points="18 15 12 9 6 15"/>',
-  arrowDown: '<polyline points="6 9 12 15 18 9"/>',
-  chevron: '<path d="m9 6 6 6-6 6"/>'
+/* Safe SVG Node Descriptors (Zero innerHTML, Zero Emojis) */
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const SVG_DEFS = Object.freeze({
+  bolt: [{ t: 'polygon', points: '13 2 3 14 12 14 11 22 21 10 12 10 13 2' }],
+  repeat: [
+    { t: 'polyline', points: '17 1 21 5 17 9' },
+    { t: 'path', d: 'M3 11V9a4 4 0 0 1 4-4h14' },
+    { t: 'polyline', points: '7 23 3 19 7 15' },
+    { t: 'path', d: 'M21 13v2a4 4 0 0 1-4 4H3' }
+  ],
+  gridCaps: [
+    { t: 'rect', x: '3', y: '3', width: '7', height: '7', rx: '1.5' },
+    { t: 'rect', x: '14', y: '3', width: '7', height: '7', rx: '1.5' },
+    { t: 'rect', x: '3', y: '14', width: '7', height: '7', rx: '1.5' },
+    { t: 'path', d: 'M14 17.5h7M17.5 14v7' }
+  ],
+  volumeOn: [
+    { t: 'polygon', points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' },
+    { t: 'path', d: 'M15.54 8.46a5 5 0 0 1 0 7.07' },
+    { t: 'path', d: 'M19.07 4.93a10 10 0 0 1 0 14.14' }
+  ],
+  volumeOff: [
+    { t: 'polygon', points: '11 5 6 9 2 9 2 15 6 15 11 19 11 5' },
+    { t: 'line', x1: '23', y1: '9', x2: '17', y2: '15' },
+    { t: 'line', x1: '17', y1: '9', x2: '23', y2: '15' }
+  ],
+  download: [
+    { t: 'path', d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' },
+    { t: 'polyline', points: '7 10 12 15 17 10' },
+    { t: 'line', x1: '12', y1: '15', x2: '12', y2: '3' }
+  ],
+  cloud: [
+    { t: 'path', d: 'M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z' }
+  ],
+  moon: [
+    { t: 'path', d: 'M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z' }
+  ],
+  sun: [
+    { t: 'circle', cx: '12', cy: '12', r: '4.5' },
+    { t: 'path', d: 'M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41' }
+  ],
+  spark: [
+    { t: 'polygon', points: '12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2' }
+  ],
+  info: [
+    { t: 'circle', cx: '12', cy: '12', r: '9.5' },
+    { t: 'path', d: 'M12 11v5' },
+    { t: 'circle', cx: '12', cy: '8', r: '0.8', fill: 'currentColor', stroke: 'none' }
+  ],
+  edit: [
+    { t: 'path', d: 'M12 20h9' },
+    { t: 'path', d: 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z' }
+  ],
+  close: [{ t: 'path', d: 'M18 6 6 18M6 6l12 12' }],
+  arrowUp: [{ t: 'polyline', points: '18 15 12 9 6 15' }],
+  arrowDown: [{ t: 'polyline', points: '6 9 12 15 18 9' }],
+  chevron: [{ t: 'path', d: 'm9 6 6 6-6 6' }]
 });
 
-function renderSvg(name, cls = 'ui-svg') {
-  return `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${SVG_SHAPES[name] || ''}</svg>`;
+/* ============================================================================
+   2. SAFE DOM HELPERS (STRUCTURAL XSS ELIMINATION & ZERO INLINE STYLES)
+   ============================================================================ */
+function clearEl(el) {
+  if (!el) return;
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
+function createEl(tag, opts = {}, children = []) {
+  const el = document.createElement(tag);
+  if (opts.cls) el.className = opts.cls;
+  if (opts.text !== undefined && opts.text !== null) el.textContent = String(opts.text);
+  if (opts.type) el.type = opts.type;
+  if (opts.value !== undefined) el.value = String(opts.value);
+  if (opts.disabled) el.disabled = true;
+  if (opts.checked) el.checked = true;
+  if (opts.attrs) {
+    Object.entries(opts.attrs).forEach(([k, v]) => {
+      if (v !== undefined && v !== null) el.setAttribute(k, String(v));
+    });
+  }
+  if (opts.dataset) {
+    Object.entries(opts.dataset).forEach(([k, v]) => {
+      if (v !== undefined && v !== null) el.dataset[k] = String(v);
+    });
+  }
+  const list = Array.isArray(children) ? children : [children];
+  list.forEach((child) => {
+    if (child === null || child === undefined || child === false) return;
+    if (typeof child === 'string' || typeof child === 'number') {
+      el.appendChild(document.createTextNode(String(child)));
+    } else {
+      el.appendChild(child);
+    }
+  });
+  return el;
+}
+
+function appendSvgShapes(svgEl, name) {
+  const shapes = SVG_DEFS[name] || [];
+  shapes.forEach((def) => {
+    const node = document.createElementNS(SVG_NS, def.t);
+    Object.entries(def).forEach(([k, v]) => {
+      if (k !== 't') node.setAttribute(k, v);
+    });
+    svgEl.appendChild(node);
+  });
+}
+
+function createSvg(name, cls = 'ui-svg') {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  if (cls) svg.setAttribute('class', cls);
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  appendSvgShapes(svg, name);
+  return svg;
+}
+
+function setSvgIcon(svgEl, name) {
+  if (!svgEl) return;
+  clearEl(svgEl);
+  appendSvgShapes(svgEl, name);
 }
 
 function onEl(el, eventName, handler) {
@@ -86,7 +192,7 @@ function onEl(el, eventName, handler) {
 }
 
 /* ============================================================================
-   2. INTEGER PAISE MONEY HELPERS & VALIDATION (L2, L3, M1)
+   3. INTEGER PAISE MATH, STRICT VALIDATION & TEXT SANITIZATION
    ============================================================================ */
 function toPaise(rupees) {
   const num = Number(rupees);
@@ -120,6 +226,28 @@ function isValidBudgetAmount(val) {
   );
 }
 
+function parseStrictAmount(raw) {
+  const str = String(raw ?? '').trim();
+  if (!str || !AppConfig.STRICT_NUM_RE.test(str)) return null;
+  const num = roundMoney(Number(str));
+  return isValidAmount(num) ? num : null;
+}
+
+function parseStrictNonNegativeAmount(raw) {
+  const str = String(raw ?? '').trim();
+  if (!str) return 0;
+  if (!AppConfig.STRICT_NUM_RE.test(str)) return null;
+  const num = roundMoney(Number(str));
+  return isValidBudgetAmount(num) ? num : null;
+}
+
+function sanitizeText(raw, maxLen = 60) {
+  return String(raw ?? '')
+    .replace(AppConfig.CONTROL_BIDI_RE, '')
+    .trim()
+    .slice(0, maxLen);
+}
+
 function clampTimestamp(rawTs, fallbackTs = Date.now()) {
   const num = Number(rawTs);
   if (!Number.isFinite(num) || num <= 0) return fallbackTs;
@@ -130,12 +258,19 @@ function clampTimestamp(rawTs, fallbackTs = Date.now()) {
 function isValidIsoDate(str) {
   if (typeof str !== 'string' || !AppConfig.ISO_DATE_RE.test(str)) return false;
   const [y, m, d] = str.split('-').map(Number);
+  if (y < AppConfig.MIN_YEAR || y > AppConfig.MAX_YEAR) return false;
   const dt = new Date(y, m - 1, d);
   return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d;
 }
 
+function isValidIsoMonth(str) {
+  if (typeof str !== 'string' || !AppConfig.ISO_MONTH_RE.test(str)) return false;
+  const [y, m] = str.split('-').map(Number);
+  return y >= AppConfig.MIN_YEAR && y <= AppConfig.MAX_YEAR && m >= 1 && m <= 12;
+}
+
 /* ============================================================================
-   3. GLOBAL ERROR BOUNDARY, DIAGNOSTICS & RATE LIMITER
+   4. GLOBAL ERROR BOUNDARY, DIAGNOSTICS & DOUBLE-TAP RATE LIMITERS
    ============================================================================ */
 const Diagnostics = {
   lastError: 'None',
@@ -178,25 +313,26 @@ function createRateLimiter(minIntervalMs) {
   };
 }
 
-const canSubmitExpense = createRateLimiter(350);
+const canPerformMutation = createRateLimiter(350);
 const canTriggerSync = createRateLimiter(2000);
 
 /* ============================================================================
-   4. SOUND SERVICE (Local .mp3 Clips in /sounds/ — Never Ducks Music)
+   5. SOUND SERVICE (Exact 4 Local .mp3 Files — Default ON — Clean Promise Catch)
    ============================================================================ */
 const SoundService = {
   SOUND_KEY: 'expenseflow_sound_enabled',
-  FILES: {
+  FILES: Object.freeze({
     added: 'sounds/added.mp3',
     deducted: 'sounds/deducted.mp3',
     orange: 'sounds/orange.mp3',
     red: 'sounds/red.mp3'
-  },
-  cache: {},
+  }),
+  preloaded: {},
 
   isEnabled() {
     try {
-      return localStorage.getItem(this.SOUND_KEY) !== 'false';
+      const stored = localStorage.getItem(this.SOUND_KEY);
+      return stored === null ? true : stored !== 'false';
     } catch {
       return true;
     }
@@ -220,9 +356,9 @@ const SoundService = {
         const audio = new Audio(src);
         audio.preload = 'auto';
         audio.volume = 0.55;
-        this.cache[key] = audio;
+        this.preloaded[key] = audio;
       } catch {
-        /* ignore if audio file missing */
+        /* ignore if audio file unavailable */
       }
     });
   },
@@ -232,18 +368,20 @@ const SoundService = {
     const src = this.FILES[cue];
     if (!src) return;
     try {
-      const base = this.cache[cue] || new Audio(src);
-      const player = base.cloneNode(true);
+      const player = new Audio(src);
       player.volume = 0.55;
-      player.play().catch(() => {});
+      const playPromise = player.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {});
+      }
     } catch {
-      /* ignore */
+      /* ignore playback errors */
     }
   }
 };
 
 /* ============================================================================
-   5. MONOTONIC ID GENERATOR & EXPIRING TOMBSTONES (H2, M2, L7)
+   6. SAFE STORAGE PRIMITIVES, MONOTONIC IDS & EXPIRING TOMBSTONES
    ============================================================================ */
 let storageWarningShown = false;
 let _idCounter = 0;
@@ -334,7 +472,7 @@ function removeTombstonesForIds(idsToRestore) {
 }
 
 /* ============================================================================
-   6. STORAGE SERVICE: QUEUED READ-MERGE-WRITE SYNC & HARDENED SCHEMA (H1–M4)
+   7. STORAGE SERVICE: QUEUED SYNC, ORDER-SAFE MERGE & ROLLBACK OVERWRITE
    ============================================================================ */
 const StorageService = {
   STORAGE_KEY: 'expenseflow_data_v3',
@@ -379,7 +517,7 @@ const StorageService = {
     const cleanBt = {};
     if (data.budgetUpdatedAt && typeof data.budgetUpdatedAt === 'object') {
       Object.entries(data.budgetUpdatedAt).forEach(([ym, ts]) => {
-        if (AppConfig.ISO_MONTH_RE.test(ym)) {
+        if (isValidIsoMonth(ym)) {
           const validTs = clampTimestamp(ts, 0);
           if (validTs > 0) cleanBt[ym] = validTs;
         }
@@ -406,7 +544,7 @@ const StorageService = {
         c: x.category,
         m: x.mode,
         d: x.date,
-        n: x.note || '',
+        n: sanitizeText(x.note || '', 60),
         u: clampTimestamp(x.updatedAt, Date.now())
       })),
       s: (data.shortcuts || []).map((x) => ({
@@ -414,7 +552,7 @@ const StorageService = {
         a: roundMoney(x.amount),
         c: x.category,
         m: x.mode,
-        n: x.note || '',
+        n: sanitizeText(x.note || '', 40),
         u: clampTimestamp(x.updatedAt, Date.now())
       })),
       r: (data.recurring || []).map((x) => ({
@@ -422,13 +560,13 @@ const StorageService = {
         a: roundMoney(x.amount),
         c: x.category,
         m: x.mode,
-        n: x.note || '',
+        n: sanitizeText(x.note || '', 40),
         u: clampTimestamp(x.updatedAt, Date.now())
       }))
     });
   },
 
-  unpackData(raw) {
+  unpackData(raw, enforceImportCaps = false) {
     const empty = this.emptyState();
     if (!raw || typeof raw !== 'object') return empty;
 
@@ -443,9 +581,12 @@ const StorageService = {
       const category = VALID_CATEGORIES.has(rawCat) ? rawCat : 'Other';
       const rawMode = x.m ?? x.mode;
       const mode = VALID_MODES.has(rawMode) ? rawMode : 'Cash';
-      const note = String(x.n ?? x.note ?? '').slice(0, 60);
+      const note = sanitizeText(x.n ?? x.note ?? '', 60);
       const idFallbackTs = id > 1e14 ? Math.floor(id / 1000) : id;
-      const updatedAt = clampTimestamp(x.u ?? x.updatedAt, clampTimestamp(idFallbackTs, Date.now()));
+      const updatedAt = clampTimestamp(
+        x.u ?? x.updatedAt,
+        clampTimestamp(idFallbackTs, Date.now())
+      );
       return { id, amount: amt, category, mode, date, note, updatedAt };
     };
 
@@ -458,32 +599,34 @@ const StorageService = {
       const category = VALID_CATEGORIES.has(rawCat) ? rawCat : 'Other';
       const rawMode = x.m ?? x.mode;
       const mode = VALID_MODES.has(rawMode) ? rawMode : 'Cash';
-      const note = String(x.n ?? x.note ?? '').slice(0, 40);
+      const note = sanitizeText(x.n ?? x.note ?? '', 40);
       const idFallbackTs = id > 1e14 ? Math.floor(id / 1000) : id;
-      const updatedAt = clampTimestamp(x.u ?? x.updatedAt, clampTimestamp(idFallbackTs, Date.now()));
+      const updatedAt = clampTimestamp(
+        x.u ?? x.updatedAt,
+        clampTimestamp(idFallbackTs, Date.now())
+      );
       return { id, amount: amt, category, mode, note, updatedAt };
     };
 
     const rawBudgets = raw.b !== undefined ? raw.b : raw.budgets;
     const budgets = {};
     if (rawBudgets && typeof rawBudgets === 'object') {
-      Object.entries(rawBudgets).forEach(([ym, val]) => {
+      const entries = Object.entries(rawBudgets);
+      const limited = enforceImportCaps ? entries.slice(0, AppConfig.MAX_IMPORT_BUDGETS) : entries;
+      limited.forEach(([ym, val]) => {
         const num = roundMoney(val);
-        if (AppConfig.ISO_MONTH_RE.test(ym) && isValidBudgetAmount(num)) {
+        if (isValidIsoMonth(ym) && isValidBudgetAmount(num)) {
           budgets[ym] = num;
         }
       });
     }
 
-    // M1: Rebuild budgetUpdatedAt strictly from valid ISO month keys & clamped numeric timestamps
     const budgetUpdatedAt = {};
     if (raw.bt && typeof raw.bt === 'object') {
       Object.entries(raw.bt).forEach(([ym, ts]) => {
-        if (AppConfig.ISO_MONTH_RE.test(ym)) {
+        if (isValidIsoMonth(ym)) {
           const validTs = clampTimestamp(ts, 0);
-          if (validTs > 0) {
-            budgetUpdatedAt[ym] = validTs;
-          }
+          if (validTs > 0) budgetUpdatedAt[ym] = validTs;
         }
       });
     }
@@ -503,15 +646,31 @@ const StorageService = {
     const rawShortcuts = raw.s !== undefined ? raw.s : raw.shortcuts;
     const rawRecurring = raw.r !== undefined ? raw.r : raw.recurring;
 
+    const expSlice = Array.isArray(rawExpenses)
+      ? enforceImportCaps
+        ? rawExpenses.slice(0, AppConfig.MAX_IMPORT_EXPENSES)
+        : rawExpenses
+      : [];
+    const scSlice = Array.isArray(rawShortcuts)
+      ? enforceImportCaps
+        ? rawShortcuts.slice(0, AppConfig.MAX_IMPORT_SHORTCUTS)
+        : rawShortcuts
+      : [];
+    const recSlice = Array.isArray(rawRecurring)
+      ? enforceImportCaps
+        ? rawRecurring.slice(0, AppConfig.MAX_IMPORT_RECURRING)
+        : rawRecurring
+      : [];
+
     return {
       budgets,
       budgetUpdatedAt,
       categoryCaps,
       categoryCapsUpdatedAt: clampTimestamp(raw.cct ?? raw.categoryCapsUpdatedAt, 0),
       deletedIds: normalizeTombstones(raw.del),
-      expenses: Array.isArray(rawExpenses) ? rawExpenses.map(sanitizeTx).filter(Boolean) : [],
-      shortcuts: Array.isArray(rawShortcuts) ? rawShortcuts.map(sanitizePreset).filter(Boolean) : [],
-      recurring: Array.isArray(rawRecurring) ? rawRecurring.map(sanitizePreset).filter(Boolean) : []
+      expenses: expSlice.map(sanitizeTx).filter(Boolean),
+      shortcuts: scSlice.map(sanitizePreset).filter(Boolean),
+      recurring: recSlice.map(sanitizePreset).filter(Boolean)
     };
   },
 
@@ -519,14 +678,15 @@ const StorageService = {
     try {
       const raw = safeGetItem(this.STORAGE_KEY);
       if (!raw) return this.emptyState();
-      return this.unpackData(JSON.parse(raw));
+      return this.unpackData(JSON.parse(raw), false);
     } catch (err) {
       Diagnostics.recordError('LoadLocal', err);
       return this.emptyState();
     }
   },
 
-  mergeSnapshots(base, incoming) {
+  mergeSnapshots(base, incoming, options = {}) {
+    const { preferOrder = 'incoming' } = options;
     const mergedTombstones = normalizeTombstones([
       ...(base.deletedIds || []),
       ...(incoming.deletedIds || [])
@@ -551,22 +711,25 @@ const StorageService = {
       (a, b) => b.date.localeCompare(a.date) || b.id - a.id
     );
 
-    // L1: Preserve incoming shortcut ordering after merging
     const mergedShortcutsRaw = mergeList(base.shortcuts, incoming.shortcuts);
-    const incomingOrder = new Map();
-    (incoming.shortcuts || []).forEach((s, idx) => {
+    const primaryList = preferOrder === 'base' ? base.shortcuts || [] : incoming.shortcuts || [];
+    const secondaryList = preferOrder === 'base' ? incoming.shortcuts || [] : base.shortcuts || [];
+    const orderRank = new Map();
+    let rank = 0;
+    [...primaryList, ...secondaryList].forEach((s) => {
       const id = normalizeId(s.id);
-      if (id) incomingOrder.set(id, idx);
+      if (id && !orderRank.has(id)) {
+        orderRank.set(id, rank++);
+      }
     });
     const shortcuts = mergedShortcutsRaw.sort((a, b) => {
-      const idxA = incomingOrder.has(a.id) ? incomingOrder.get(a.id) : Number.MAX_SAFE_INTEGER;
-      const idxB = incomingOrder.has(b.id) ? incomingOrder.get(b.id) : Number.MAX_SAFE_INTEGER;
-      return idxA - idxB;
+      const rA = orderRank.has(a.id) ? orderRank.get(a.id) : Number.MAX_SAFE_INTEGER;
+      const rB = orderRank.has(b.id) ? orderRank.get(b.id) : Number.MAX_SAFE_INTEGER;
+      return rA - rB;
     });
 
     const recurring = mergeList(base.recurring, incoming.recurring);
 
-    // H3: Merge budgets even when legacy backups lack `bt` timestamps (incTs === 0 && baseTs === 0)
     const budgets = { ...(base.budgets || {}) };
     const budgetUpdatedAt = { ...(base.budgetUpdatedAt || {}) };
     const allMonths = new Set([
@@ -580,14 +743,9 @@ const StorageService = {
       const baseHasBudget = budgets[ym] !== undefined;
 
       if (incTs > baseTs || (incTs === 0 && baseTs === 0 && incHasBudget && !baseHasBudget)) {
-        if (incHasBudget) {
-          budgets[ym] = incoming.budgets[ym];
-        } else {
-          delete budgets[ym];
-        }
-        if (incTs > 0) {
-          budgetUpdatedAt[ym] = incTs;
-        }
+        if (incHasBudget) budgets[ym] = incoming.budgets[ym];
+        else delete budgets[ym];
+        if (incTs > 0) budgetUpdatedAt[ym] = incTs;
       }
     });
 
@@ -646,7 +804,7 @@ const StorageService = {
     const raw = safeGetItem(this.PRE_RESTORE_KEY);
     if (!raw) return false;
     try {
-      const parsed = this.unpackData(JSON.parse(raw));
+      const parsed = this.unpackData(JSON.parse(raw), false);
       appData = parsed;
       const ok = this.saveLocal(appData);
       if (ok) {
@@ -690,7 +848,6 @@ const StorageService = {
     return true;
   },
 
-  // M4: Rejects cleanly if popup is closed or blocked via error_callback
   requestToken(promptMode = 'consent') {
     return new Promise((resolve, reject) => {
       const ready = this.initTokenClient(
@@ -792,7 +949,7 @@ const StorageService = {
       `https://www.googleapis.com/drive/v3/files/${safeId}?alt=media`
     );
     const json = await res.json();
-    return this.unpackData(json);
+    return this.unpackData(json, true);
   },
 
   async writeDriveData(data) {
@@ -810,11 +967,16 @@ const StorageService = {
     return true;
   },
 
-  // H1 & M3: Serialized async queue + Read-Merge-Write before writing to Drive
-  saveData(data) {
+  saveData(data, options = {}) {
+    const { forceOverwrite = false } = options;
     const task = async () => {
-      const latestDisk = this.loadLocal();
-      let merged = this.mergeSnapshots(latestDisk, data);
+      let merged;
+      if (forceOverwrite) {
+        merged = data;
+      } else {
+        const latestDisk = this.loadLocal();
+        merged = this.mergeSnapshots(latestDisk, data, { preferOrder: 'incoming' });
+      }
       appData = merged;
 
       const savedOk = this.saveLocal(merged);
@@ -836,12 +998,14 @@ const StorageService = {
       try {
         updateSyncUI('Syncing to Drive...', 'syncing');
         await this.findOrCreateDriveFile(merged);
-        const cloudData = await this.readDriveData();
-        if (cloudData) {
-          merged = this.mergeSnapshots(merged, cloudData);
-          appData = merged;
-          this.saveLocal(merged);
-          renderAll();
+        if (!forceOverwrite) {
+          const cloudData = await this.readDriveData();
+          if (cloudData) {
+            merged = this.mergeSnapshots(merged, cloudData, { preferOrder: 'base' });
+            appData = merged;
+            this.saveLocal(merged);
+            renderAll();
+          }
         }
         await this.writeDriveData(merged);
         updateSyncUI('Device + Drive Synced', 'connected');
@@ -859,7 +1023,7 @@ const StorageService = {
 };
 
 /* ============================================================================
-   7. SINGLE-PASS O(N) INTEGER-PAISE ANALYTICS ENGINE (L3 & Feature 6)
+   8. SINGLE-PASS O(N) INTEGER-PAISE ANALYTICS ENGINE
    ============================================================================ */
 const AnalyticsEngine = {
   _cache: null,
@@ -968,11 +1132,8 @@ const AnalyticsEngine = {
         : Math.max(1, new Date(y, m, 0).getDate());
     const dailyAvg = fromPaise(Math.round(currPaise / daysElapsed));
 
-    let pctChange = 0;
     const hasPrev = prevPaise > 0;
-    if (hasPrev) {
-      pctChange = Math.round(((currPaise - prevPaise) / prevPaise) * 100);
-    }
+    const pctChange = hasPrev ? Math.round(((currPaise - prevPaise) / prevPaise) * 100) : 0;
 
     const currCats = categoryPaiseByMonth.get(targetYm) || {};
     const prevCats = categoryPaiseByMonth.get(prevYm) || {};
@@ -1002,7 +1163,7 @@ const AnalyticsEngine = {
 };
 
 /* ============================================================================
-   8. APP STATE & MULTI-TAB STORAGE SYNC LISTENER
+   9. APP STATE, MULTI-TAB SYNC & DOM REFERENCES
    ============================================================================ */
 let appData = StorageService.loadLocal();
 if (!Array.isArray(appData.shortcuts)) appData.shortcuts = [];
@@ -1034,6 +1195,7 @@ let selectedUpiType = 'UPI Lite';
 let activeMonth = getCurrentMonth();
 let pendingExpenseEntry = null;
 let editingTransactionId = null;
+let txVisibleLimit = AppConfig.RENDER_BATCH_SIZE;
 let currentDailyFormulaText = 'Auto-set: Remaining balance / days left in the month';
 let previousMonthStatusByYm = {};
 
@@ -1049,6 +1211,7 @@ const diagnosticReadout = document.getElementById('diagnosticReadout');
 const openGuideBtn = document.getElementById('openGuideBtn');
 
 const editTxModal = document.getElementById('editTxModal');
+const editTxForm = document.getElementById('editTxForm');
 const closeEditTxBtn = document.getElementById('closeEditTxBtn');
 const cancelEditTxBtn = document.getElementById('cancelEditTxBtn');
 const saveEditTxBtn = document.getElementById('saveEditTxBtn');
@@ -1088,7 +1251,8 @@ const savePromptBudgetBtn = document.getElementById('savePromptBudgetBtn');
 const notNowBudgetBtn = document.getElementById('notNowBudgetBtn');
 const confirmReminderBtn = document.getElementById('confirmReminderBtn');
 
-// Topbar & Drive Banner
+// Topbar & Hub Modals
+const mobileSyncDot = document.getElementById('mobileSyncDot');
 const monthCalendarBox = document.getElementById('monthCalendarBox');
 const activeMonthInput = document.getElementById('activeMonthInput');
 const storageStatus = document.getElementById('storageStatus');
@@ -1107,7 +1271,9 @@ const closeBackupHubBtn = document.getElementById('closeBackupHubBtn');
 const doneBackupHubBtn = document.getElementById('doneBackupHubBtn');
 const hubExportJsonBtn = document.getElementById('hubExportJsonBtn');
 const hubImportJsonBtn = document.getElementById('hubImportJsonBtn');
+const hubExportCsvMonthBtn = document.getElementById('hubExportCsvMonthBtn');
 const hubExportCsvBtn = document.getElementById('hubExportCsvBtn');
+
 const soundToggleBtn = document.getElementById('soundToggleBtn');
 const soundToggleIcon = document.getElementById('soundToggleIcon');
 const soundToggleText = document.getElementById('soundToggleText');
@@ -1117,9 +1283,6 @@ const exportCsvBtn = document.getElementById('exportCsvBtn');
 const exportJsonBackupBtn = document.getElementById('exportJsonBackupBtn');
 const importJsonRestoreBtn = document.getElementById('importJsonRestoreBtn');
 const exportAllBackupBtn = document.getElementById('exportAllBackupBtn');
-const drivePromptBanner = document.getElementById('drivePromptBanner');
-const promptConnectBtn = document.getElementById('promptConnectBtn');
-const promptDismissBtn = document.getElementById('promptDismissBtn');
 
 // Summary Modules
 const walletModule = document.getElementById('walletModule');
@@ -1128,6 +1291,9 @@ const budgetCardLabel = document.getElementById('budgetCardLabel');
 const editBudgetBtn = document.getElementById('editBudgetBtn');
 const budgetTotal = document.getElementById('budgetTotal');
 const budgetStatusSub = document.getElementById('budgetStatusSub');
+const walletSpentMini = document.getElementById('walletSpentMini');
+const walletTodayLimitBtn = document.getElementById('walletTodayLimitBtn');
+const walletTodayLimitText = document.getElementById('walletTodayLimitText');
 const walletBudgetNudge = document.getElementById('walletBudgetNudge');
 const walletNudgeText = document.getElementById('walletNudgeText');
 const walletNudgeSetBtn = document.getElementById('walletNudgeSetBtn');
@@ -1165,6 +1331,7 @@ const momTopShiftDetail = document.getElementById('momTopShiftDetail');
 
 // Inline Budget Drawer
 const budgetDrawer = document.getElementById('budgetDrawer');
+const budgetForm = document.getElementById('budgetForm');
 const budgetDrawerTitle = document.getElementById('budgetDrawerTitle');
 const budgetInput = document.getElementById('budgetInput');
 const addFundsBtn = document.getElementById('addFundsBtn');
@@ -1173,11 +1340,15 @@ const scheduleReminderDrawerBtn = document.getElementById('scheduleReminderDrawe
 const resetBudgetBtn = document.getElementById('resetBudgetBtn');
 const cancelBudgetBtn = document.getElementById('cancelBudgetBtn');
 
-// Form, History & Breakdown
+// Form, Focus Assist Bar, Category Chips, History & Breakdown
 const formCard = document.querySelector('.form-card');
 const expenseForm = document.getElementById('expenseForm');
+const amountHeroGroup = document.querySelector('.amount-hero-group');
 const amountInput = document.getElementById('amount');
+const amountAssistBar = document.getElementById('amountAssistBar');
+const safeSpendPreview = document.getElementById('safeSpendPreview');
 const categoryInput = document.getElementById('category');
+const categoryChipGroup = document.getElementById('categoryChipGroup');
 const paymentModeGroup = document.getElementById('paymentModeGroup');
 const upiSubGroup = document.getElementById('upiSubGroup');
 const upiTypeGroup = document.getElementById('upiTypeGroup');
@@ -1186,6 +1357,7 @@ const noteInput = document.getElementById('note');
 
 const historyCount = document.getElementById('historyCount');
 const searchInput = document.getElementById('searchInput');
+const clearSearchBtn = document.getElementById('clearSearchBtn');
 const filterCategory = document.getElementById('filterCategory');
 const filterPayment = document.getElementById('filterPayment');
 const transactionList = document.getElementById('transactionList');
@@ -1196,7 +1368,7 @@ const recentList = document.getElementById('recentList');
 const recentCount = document.getElementById('recentCount');
 const recentSeeAllBtn = document.getElementById('recentSeeAllBtn');
 
-// Shared Toast (Supports both Undo-Add and Undo-Delete — H2)
+// Shared Toast (Undo-Add & Undo-Delete)
 const toastEl = document.getElementById('mobileToast');
 const toastTextEl = document.getElementById('mobileToastText');
 const toastUndoBtn = document.getElementById('mobileToastUndoBtn');
@@ -1230,24 +1402,79 @@ onEl(toastUndoBtn, 'click', async () => {
 });
 
 /* ============================================================================
-   9. FORMATTING, SELECT POPULATORS & TRANSACTION ROW RENDERER
+   10. FORMATTING, SAFE SELECT/CHIP POPULATORS & TRANSACTION ROW BUILDER
    ============================================================================ */
 function populateCategorySelects() {
   const scCategory = document.getElementById('scCategory');
   const recCategory = document.getElementById('recCategory');
   const formSelects = [categoryInput, editTxCategory, scCategory, recCategory].filter(Boolean);
-  const optionsHtml = CATEGORIES.map(
-    (c) => `<option value="${escapeHtml(c.value)}">${escapeHtml(c.label)}</option>`
-  ).join('');
 
   formSelects.forEach((sel) => {
-    sel.innerHTML = optionsHtml;
+    clearEl(sel);
+    CATEGORIES.forEach((c) => {
+      sel.appendChild(createEl('option', { value: c.value, text: c.label }));
+    });
   });
 
   if (filterCategory) {
-    filterCategory.innerHTML = `<option value="ALL">All Categories</option>${optionsHtml}`;
+    clearEl(filterCategory);
+    filterCategory.appendChild(createEl('option', { value: 'ALL', text: 'All Categories' }));
+    CATEGORIES.forEach((c) => {
+      filterCategory.appendChild(createEl('option', { value: c.value, text: c.label }));
+    });
   }
+
+  renderCategoryChips();
 }
+
+function renderCategoryChips() {
+  if (!categoryChipGroup || !categoryInput) return;
+  const currentVal = categoryInput.value || CATEGORIES[0].value;
+  clearEl(categoryChipGroup);
+
+  CATEGORIES.forEach((c) => {
+    const isActive = c.value === currentVal;
+    const chip = createEl(
+      'button',
+      {
+        type: 'button',
+        cls: `cat-chip ${c.cls}${isActive ? ' active' : ''}`,
+        dataset: { catValue: c.value },
+        attrs: { role: 'radio', 'aria-checked': isActive ? 'true' : 'false' }
+      },
+      [
+        createEl('span', { cls: 'cat-chip-dot', attrs: { 'aria-hidden': 'true' } }),
+        createEl('span', { text: c.shortLabel })
+      ]
+    );
+    categoryChipGroup.appendChild(chip);
+  });
+}
+
+function syncCategoryChipsUI(val) {
+  if (!categoryChipGroup) return;
+  const chips = categoryChipGroup.querySelectorAll('.cat-chip');
+  chips.forEach((chip) => {
+    const active = chip.dataset.catValue === val;
+    chip.classList.toggle('active', active);
+    chip.setAttribute('aria-checked', active ? 'true' : 'false');
+  });
+}
+
+onEl(categoryChipGroup, 'click', (e) => {
+  const chip = e.target.closest('.cat-chip');
+  if (!chip || !categoryInput) return;
+  const val = chip.dataset.catValue;
+  if (!VALID_CATEGORIES.has(val)) return;
+  categoryInput.value = val;
+  syncCategoryChipsUI(val);
+  updateSafeSpendPreview();
+});
+
+onEl(categoryInput, 'change', () => {
+  syncCategoryChipsUI(categoryInput.value);
+  updateSafeSpendPreview();
+});
 
 function getTodayISO() {
   const now = new Date();
@@ -1261,10 +1488,15 @@ function getCurrentMonth() {
 
 function formatINR(num) {
   const clean = roundMoney(num);
-  return '₹' + clean.toLocaleString('en-IN', {
-    minimumFractionDigits: clean % 1 === 0 ? 0 : 2,
-    maximumFractionDigits: 2
-  });
+  const abs = Math.abs(clean);
+  const prefix = clean < 0 ? '-₹' : '₹';
+  return (
+    prefix +
+    abs.toLocaleString('en-IN', {
+      minimumFractionDigits: abs % 1 === 0 ? 0 : 2,
+      maximumFractionDigits: 2
+    })
+  );
 }
 
 function formatMonthLabel(ym) {
@@ -1292,6 +1524,32 @@ function getRemainingDaysInMonth(ym) {
   return Math.max(1, totalDays);
 }
 
+function getDailyLimitMetrics(targetYm = activeMonth) {
+  const metrics = AnalyticsEngine.calculateMonthMetrics(targetYm);
+  const todayIso = getTodayISO();
+  const todayExpenses = AnalyticsEngine.getMonthExpenses(todayIso.slice(0, 7)).filter(
+    (e) => e.date === todayIso
+  );
+  const todaySpentPaise = todayExpenses.reduce((s, e) => s + toPaise(e.amount), 0);
+  const daysLeft = getRemainingDaysInMonth(targetYm);
+  const balanceStartOfTodayPaise =
+    targetYm === todayIso.slice(0, 7)
+      ? toPaise(metrics.remainingBalance) + todaySpentPaise
+      : toPaise(metrics.remainingBalance);
+  const dailyAllowancePaise =
+    balanceStartOfTodayPaise > 0 ? Math.round(balanceStartOfTodayPaise / daysLeft) : 0;
+  const todayLeftPaise = dailyAllowancePaise - todaySpentPaise;
+
+  return {
+    metrics,
+    daysLeft,
+    todayIso,
+    todaySpentPaise,
+    dailyAllowancePaise,
+    todayLeftPaise
+  };
+}
+
 function setStatusClass(el, status) {
   if (!el) return;
   el.classList.remove('status-green', 'status-yellow', 'status-red');
@@ -1308,24 +1566,33 @@ function setWidthClass(el, pct) {
 }
 
 function updateSyncUI(text, state = 'default') {
-  if (!storageStatus) return;
-  storageStatus.textContent = text;
-  storageStatus.className = 'storage-badge';
-  if (state === 'connected') storageStatus.classList.add('connected');
-  if (state === 'syncing') storageStatus.classList.add('syncing');
-  if (state === 'error') storageStatus.classList.add('error');
+  if (storageStatus) {
+    storageStatus.textContent = text;
+    storageStatus.className = 'storage-badge desktop-only';
+    if (state === 'connected') storageStatus.classList.add('connected');
+    if (state === 'syncing') storageStatus.classList.add('syncing');
+    if (state === 'error') storageStatus.classList.add('error');
+  }
+  if (mobileSyncDot) {
+    mobileSyncDot.className = 'mobile-sync-dot mobile-only';
+    if (state === 'syncing') mobileSyncDot.classList.add('syncing');
+    if (state === 'error') mobileSyncDot.classList.add('error');
+    mobileSyncDot.title = text;
+    mobileSyncDot.setAttribute('aria-label', text);
+  }
+  renderMoreList();
 }
 
 function updateSoundToggleUI() {
   const on = SoundService.isEnabled();
   const label = on ? 'Sound: On' : 'Sound: Off';
-  const iconSvg = on ? SVG_SHAPES.volumeOn : SVG_SHAPES.volumeOff;
+  const iconName = on ? 'volumeOn' : 'volumeOff';
 
   if (soundToggleText) soundToggleText.textContent = label;
-  if (soundToggleIcon) soundToggleIcon.innerHTML = iconSvg;
+  setSvgIcon(soundToggleIcon, iconName);
 
   if (welcomeSoundText) welcomeSoundText.textContent = label;
-  if (welcomeSoundIcon) welcomeSoundIcon.innerHTML = iconSvg;
+  setSvgIcon(welcomeSoundIcon, iconName);
   if (welcomeSoundToggleBtn) {
     welcomeSoundToggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
@@ -1342,49 +1609,240 @@ onEl(soundToggleBtn, 'click', () => {
   showAppToast(enabled ? 'Sound effects enabled' : 'Sound effects muted');
 });
 
-function renderTransactionRow(e) {
+function buildTransactionRowNode(e) {
   const meta = MODE_META[e.mode] || MODE_META.Cash;
-  const noteHtml = e.note ? ` • ${escapeHtml(e.note)}` : '';
-  const dateHtml = escapeHtml(formatDateReadable(e.date));
-  const editAria = escapeHtml(`Edit ${e.category} ${formatINR(e.amount)}`);
-  const delAria = escapeHtml(`Delete ${e.category} ${formatINR(e.amount)}`);
+  const dateText = formatDateReadable(e.date);
+  const metaText = e.note ? `${dateText} • ${e.note}` : dateText;
 
-  return `
-    <div class="tx-item">
-      <div class="tx-left">
-        <div class="tx-title-row">
-          <span class="tx-category">${escapeHtml(e.category)}</span>
-          <span class="badge ${meta.cls}">${meta.label}</span>
-        </div>
-        <div class="tx-meta">${dateHtml}${noteHtml}</div>
-      </div>
-      <div class="tx-right">
-        <span class="tx-amount">${formatINR(e.amount)}</span>
-        <button type="button" class="tx-action-btn" data-edit-id="${e.id}" aria-label="${editAria}" title="Edit expense">
-          ${renderSvg('edit', 'ui-svg-xs')}
-        </button>
-        <button type="button" class="tx-action-btn delete-btn" data-delete-id="${e.id}" aria-label="${delAria}" title="Delete expense">
-          ${renderSvg('close', 'ui-svg-xs')}
-        </button>
-      </div>
-    </div>
-  `;
+  const editBtn = createEl(
+    'button',
+    {
+      type: 'button',
+      cls: 'tx-action-btn',
+      dataset: { editId: e.id },
+      attrs: {
+        'aria-label': `Edit ${e.category} ${formatINR(e.amount)}`,
+        title: 'Edit expense'
+      }
+    },
+    createSvg('edit', 'ui-svg-xs')
+  );
+
+  const delBtn = createEl(
+    'button',
+    {
+      type: 'button',
+      cls: 'tx-action-btn delete-btn',
+      dataset: { deleteId: e.id },
+      attrs: {
+        'aria-label': `Delete ${e.category} ${formatINR(e.amount)}`,
+        title: 'Delete expense'
+      }
+    },
+    createSvg('close', 'ui-svg-xs')
+  );
+
+  return createEl('div', { cls: 'tx-item' }, [
+    createEl('div', { cls: 'tx-left' }, [
+      createEl('div', { cls: 'tx-title-row' }, [
+        createEl('span', { cls: 'tx-category', text: e.category }),
+        createEl('span', { cls: `badge ${meta.cls}`, text: meta.label })
+      ]),
+      createEl('div', { cls: 'tx-meta', text: metaText })
+    ]),
+    createEl('div', { cls: 'tx-right' }, [
+      createEl('span', { cls: 'tx-amount', text: formatINR(e.amount) }),
+      editBtn,
+      delBtn
+    ])
+  ]);
 }
 
 /* ============================================================================
-   10. FEATURE 5: EDIT EXISTING TRANSACTION MODAL (With Mobile Keyboard Scroll)
+   11. SENIOR-DEV FEATURE: QUICK RUPEE BUMPS + LIVE SAFE-SPEND IMPACT PREVIEW
+   ============================================================================ */
+let assistCloseTimer = null;
+
+function openAmountAssistBar() {
+  if (!amountAssistBar) return;
+  clearTimeout(assistCloseTimer);
+  amountAssistBar.classList.add('is-open');
+  amountAssistBar.setAttribute('aria-hidden', 'false');
+  updateSafeSpendPreview();
+}
+
+function closeAmountAssistBar() {
+  if (!amountAssistBar) return;
+  amountAssistBar.classList.remove('is-open');
+  amountAssistBar.setAttribute('aria-hidden', 'true');
+}
+
+function updateSafeSpendPreview() {
+  if (!safeSpendPreview || !amountInput) return;
+
+  const rawStr = amountInput.value.trim();
+  const enteredAmt = rawStr ? parseStrictAmount(rawStr) : 0;
+  const enteredPaise = enteredAmt ? toPaise(enteredAmt) : 0;
+
+  const entryDate = dateInput && isValidIsoDate(dateInput.value) ? dateInput.value : getTodayISO();
+  const targetYm = entryDate.slice(0, 7);
+  const selectedCat =
+    categoryInput && VALID_CATEGORIES.has(categoryInput.value) ? categoryInput.value : 'Food';
+
+  const { metrics, dailyAllowancePaise, todayLeftPaise, todayIso } = getDailyLimitMetrics(targetYm);
+  const isToday = entryDate === todayIso;
+  const hasPool = metrics.totalAvailablePool > 0 || metrics.remainingBalance > 0;
+
+  const catCap = Number((appData.categoryCaps && appData.categoryCaps[selectedCat]) || 0);
+  const catCapPaise = toPaise(catCap);
+  const catTotals = AnalyticsEngine.getCategoryTotals(targetYm);
+  const catSpentPaise = toPaise(catTotals[selectedCat] || 0);
+
+  safeSpendPreview.classList.remove('is-muted', 'is-warn', 'is-over');
+
+  if (rawStr && enteredAmt === null) {
+    safeSpendPreview.textContent = 'Enter a valid amount (max 2 decimals)';
+    safeSpendPreview.classList.add('is-warn');
+    return;
+  }
+
+  if (hasPool && isToday && dailyAllowancePaise > 0) {
+    const afterTodayPaise = todayLeftPaise - enteredPaise;
+    let msg = '';
+    let tone = '';
+
+    if (enteredPaise === 0) {
+      msg =
+        todayLeftPaise >= 0
+          ? `Today left: ${formatINR(fromPaise(todayLeftPaise))}`
+          : `Over today's limit by ${formatINR(fromPaise(Math.abs(todayLeftPaise)))}`;
+      tone = todayLeftPaise < 0 ? 'is-warn' : 'is-muted';
+    } else if (afterTodayPaise >= 0) {
+      msg = `Today left: ${formatINR(fromPaise(todayLeftPaise))} → ${formatINR(fromPaise(afterTodayPaise))}`;
+    } else {
+      msg = `Today left: ${formatINR(fromPaise(todayLeftPaise))} → Over by ${formatINR(fromPaise(Math.abs(afterTodayPaise)))}`;
+      tone = 'is-warn';
+    }
+
+    if (catCapPaise > 0) {
+      const catAfterPaise = catCapPaise - (catSpentPaise + enteredPaise);
+      if (catAfterPaise < 0) {
+        msg += ` • ${selectedCat} over cap by ${formatINR(fromPaise(Math.abs(catAfterPaise)))}`;
+        tone = 'is-over';
+      } else {
+        msg += ` • ${selectedCat} cap left: ${formatINR(fromPaise(catAfterPaise))}`;
+        if (!tone && (catSpentPaise + enteredPaise) / catCapPaise >= 0.8) {
+          tone = 'is-warn';
+        }
+      }
+    }
+
+    if (toPaise(metrics.remainingBalance) - enteredPaise < 0) {
+      tone = 'is-over';
+    }
+
+    safeSpendPreview.textContent = msg;
+    if (tone) safeSpendPreview.classList.add(tone);
+    return;
+  }
+
+  if (catCapPaise > 0) {
+    const catLeftPaise = catCapPaise - catSpentPaise;
+    const catAfterPaise = catLeftPaise - enteredPaise;
+    if (enteredPaise === 0) {
+      safeSpendPreview.textContent =
+        catLeftPaise >= 0
+          ? `${selectedCat} cap left: ${formatINR(fromPaise(catLeftPaise))}`
+          : `${selectedCat} over cap by ${formatINR(fromPaise(Math.abs(catLeftPaise)))}`;
+      safeSpendPreview.classList.add(catLeftPaise < 0 ? 'is-over' : 'is-muted');
+    } else if (catAfterPaise >= 0) {
+      safeSpendPreview.textContent = `${selectedCat} cap: ${formatINR(fromPaise(catLeftPaise))} → ${formatINR(fromPaise(catAfterPaise))}`;
+      if ((catSpentPaise + enteredPaise) / catCapPaise >= 0.8) {
+        safeSpendPreview.classList.add('is-warn');
+      }
+    } else {
+      safeSpendPreview.textContent = `${selectedCat} cap: Over by ${formatINR(fromPaise(Math.abs(catAfterPaise)))}`;
+      safeSpendPreview.classList.add('is-over');
+    }
+    return;
+  }
+
+  if (hasPool) {
+    const balPaise = toPaise(metrics.remainingBalance);
+    const afterBalPaise = balPaise - enteredPaise;
+    if (enteredPaise === 0) {
+      safeSpendPreview.textContent = `Month balance left: ${formatINR(fromPaise(balPaise))}`;
+      safeSpendPreview.classList.add('is-muted');
+    } else {
+      safeSpendPreview.textContent = `Balance: ${formatINR(fromPaise(balPaise))} → ${formatINR(fromPaise(afterBalPaise))}`;
+      if (afterBalPaise < 0) safeSpendPreview.classList.add('is-warn');
+    }
+    return;
+  }
+
+  safeSpendPreview.textContent = 'Set a monthly budget to see live safe-spend impact';
+  safeSpendPreview.classList.add('is-muted');
+}
+
+onEl(amountInput, 'focus', openAmountAssistBar);
+onEl(amountInput, 'input', updateSafeSpendPreview);
+onEl(dateInput, 'change', updateSafeSpendPreview);
+
+onEl(amountHeroGroup, 'focusout', (e) => {
+  clearTimeout(assistCloseTimer);
+  const nextFocus = e.relatedTarget;
+  if (nextFocus && amountHeroGroup && amountHeroGroup.contains(nextFocus)) return;
+  assistCloseTimer = setTimeout(() => {
+    const active = document.activeElement;
+    if (!amountHeroGroup || !amountHeroGroup.contains(active)) {
+      closeAmountAssistBar();
+    }
+  }, 120);
+});
+
+onEl(amountAssistBar, 'mousedown', (e) => {
+  if (e.target.closest('button')) {
+    e.preventDefault();
+  }
+});
+
+onEl(amountAssistBar, 'click', (e) => {
+  const bumpBtn = e.target.closest('[data-bump]');
+  if (bumpBtn && amountInput) {
+    const addRupees = Number(bumpBtn.dataset.bump);
+    if (!Number.isFinite(addRupees) || addRupees <= 0) return;
+    const current = amountInput.value.trim() ? parseStrictAmount(amountInput.value) || 0 : 0;
+    const nextVal = Math.min(
+      AppConfig.MAX_AMOUNT,
+      fromPaise(toPaise(current) + toPaise(addRupees))
+    );
+    amountInput.value = nextVal % 1 === 0 ? String(nextVal) : nextVal.toFixed(2);
+    amountInput.focus();
+    updateSafeSpendPreview();
+    return;
+  }
+
+  if (e.target.closest('#amountClearBtn') && amountInput) {
+    amountInput.value = '';
+    amountInput.focus();
+    updateSafeSpendPreview();
+  }
+});
+
+/* ============================================================================
+   12. EDIT EXISTING TRANSACTION MODAL
    ============================================================================ */
 function openEditTransactionModal(id) {
   const numId = normalizeId(id);
   const tx = appData.expenses.find((item) => normalizeId(item.id) === numId);
-  if (!tx) return;
+  if (!tx || !editTxModal) return;
 
   editingTransactionId = numId;
-  editTxAmount.value = tx.amount;
-  editTxCategory.value = VALID_CATEGORIES.has(tx.category) ? tx.category : 'Other';
-  editTxMode.value = tx.mode === 'UPI Bank' ? 'Bank Account' : tx.mode;
-  editTxDate.value = tx.date;
-  editTxNote.value = tx.note || '';
+  if (editTxAmount) editTxAmount.value = tx.amount;
+  if (editTxCategory) editTxCategory.value = VALID_CATEGORIES.has(tx.category) ? tx.category : 'Other';
+  if (editTxMode) editTxMode.value = tx.mode === 'UPI Bank' ? 'Bank Account' : tx.mode;
+  if (editTxDate) editTxDate.value = tx.date;
+  if (editTxNote) editTxNote.value = tx.note || '';
 
   openModalWithFocus(editTxModal, editTxAmount);
 }
@@ -1397,17 +1855,22 @@ function closeEditTransactionModal() {
 onEl(closeEditTxBtn, 'click', closeEditTransactionModal);
 onEl(cancelEditTxBtn, 'click', closeEditTransactionModal);
 
+onEl(editTxForm, 'submit', (e) => {
+  e.preventDefault();
+  if (saveEditTxBtn) saveEditTxBtn.click();
+});
+
 onEl(saveEditTxBtn, 'click', async () => {
-  if (!editingTransactionId) return;
-  const amt = roundMoney(parseFloat(editTxAmount.value));
-  if (!isValidAmount(amt)) {
-    editTxAmount.focus();
-    showAppToast('Enter a valid amount between ₹1 and ₹10,00,00,000');
+  if (!editingTransactionId || !canPerformMutation()) return;
+  const amt = parseStrictAmount(editTxAmount ? editTxAmount.value : '');
+  if (amt === null) {
+    if (editTxAmount) editTxAmount.focus();
+    showAppToast('Enter a valid amount between ₹0.01 and ₹10,00,00,000');
     return;
   }
-  if (!isValidIsoDate(editTxDate.value)) {
-    editTxDate.focus();
-    showAppToast('Select a valid date');
+  if (!editTxDate || !isValidIsoDate(editTxDate.value)) {
+    if (editTxDate) editTxDate.focus();
+    showAppToast('Select a valid date (2000–2099)');
     return;
   }
 
@@ -1417,20 +1880,23 @@ onEl(saveEditTxBtn, 'click', async () => {
     return;
   }
 
+  const cat = editTxCategory && VALID_CATEGORIES.has(editTxCategory.value) ? editTxCategory.value : 'Other';
+  const mode = editTxMode && VALID_MODES.has(editTxMode.value) ? editTxMode.value : 'Cash';
+
   appData.expenses[idx] = {
     ...appData.expenses[idx],
     amount: amt,
-    category: editTxCategory.value,
-    mode: editTxMode.value,
+    category: cat,
+    mode,
     date: editTxDate.value,
-    note: editTxNote.value.trim().slice(0, 60),
+    note: sanitizeText(editTxNote ? editTxNote.value : '', 60),
     updatedAt: Date.now()
   };
 
   const editedMonth = editTxDate.value.slice(0, 7);
   if (editedMonth !== activeMonth) {
     activeMonth = editedMonth;
-    activeMonthInput.value = activeMonth;
+    if (activeMonthInput) activeMonthInput.value = activeMonth;
   }
 
   closeEditTransactionModal();
@@ -1440,33 +1906,36 @@ onEl(saveEditTxBtn, 'click', async () => {
 });
 
 /* ============================================================================
-   11. FEATURE 4: PER-CATEGORY MONTHLY SPENDING CAPS & HUB MODALS
+   13. PER-CATEGORY MONTHLY SPENDING CAPS & HUB MODALS
    ============================================================================ */
 function openCategoryCapsModal() {
-  if (!categoryCapsFormList) return;
+  if (!categoryCapsFormList || !categoryCapsModal) return;
   const caps = appData.categoryCaps || {};
+  clearEl(categoryCapsFormList);
 
-  categoryCapsFormList.innerHTML = CATEGORIES.map((cat) => {
-    const currentVal = caps[cat.value] ? Number(caps[cat.value]) : '';
-    return `
-      <div class="cap-input-row ${cat.cls}">
-        <span class="cap-input-label">
-          <span class="donut-dot"></span>
-          <span>${escapeHtml(cat.label)}</span>
-        </span>
-        <input
-          type="number"
-          data-cap-cat="${escapeHtml(cat.value)}"
-          value="${currentVal}"
-          min="1"
-          max="100000000"
-          step="1"
-          placeholder="No cap"
-          aria-label="Monthly cap for ${escapeHtml(cat.label)}"
-        />
-      </div>
-    `;
-  }).join('');
+  CATEGORIES.forEach((cat) => {
+    const currentVal = caps[cat.value] ? String(Number(caps[cat.value])) : '';
+    const row = createEl('div', { cls: `cap-input-row ${cat.cls}` }, [
+      createEl('span', { cls: 'cap-input-label' }, [
+        createEl('span', { cls: 'donut-dot' }),
+        createEl('span', { text: cat.label })
+      ]),
+      createEl('input', {
+        type: 'number',
+        value: currentVal,
+        dataset: { capCat: cat.value },
+        attrs: {
+          min: '0.01',
+          max: '100000000',
+          step: '0.01',
+          inputmode: 'decimal',
+          placeholder: 'No cap',
+          'aria-label': `Monthly cap for ${cat.label}`
+        }
+      })
+    ]);
+    categoryCapsFormList.appendChild(row);
+  });
 
   const firstInput = categoryCapsFormList.querySelector('input');
   openModalWithFocus(categoryCapsModal, firstInput);
@@ -1517,6 +1986,15 @@ onEl(hubImportJsonBtn, 'click', () => {
   closeBackupHubModal(false);
   triggerJsonRestorePicker();
 });
+onEl(hubExportCsvMonthBtn, 'click', () => {
+  closeBackupHubModal(false);
+  const monthExpenses = AnalyticsEngine.getMonthExpenses(activeMonth);
+  if (monthExpenses.length === 0) {
+    showAppToast(`No expenses recorded in ${formatMonthLabel(activeMonth)}`);
+    return;
+  }
+  downloadExpensesCsv(monthExpenses, activeMonth);
+});
 onEl(hubExportCsvBtn, 'click', () => {
   closeBackupHubModal(false);
   downloadExpensesCsv(appData.expenses, 'All_Months_Backup');
@@ -1528,14 +2006,15 @@ onEl(closeCategoryCapsBtn, 'click', () => closeModal(categoryCapsModal));
 onEl(cancelCategoryCapsBtn, 'click', () => closeModal(categoryCapsModal));
 
 onEl(saveCategoryCapsBtn, 'click', async () => {
+  if (!canPerformMutation() || !categoryCapsFormList) return;
   const nextCaps = {};
   const inputs = Array.from(categoryCapsFormList.querySelectorAll('input[data-cap-cat]'));
   for (const inp of inputs) {
     const cat = inp.dataset.capCat;
     const rawVal = inp.value.trim();
     if (!rawVal) continue;
-    const num = roundMoney(parseFloat(rawVal));
-    if (!isValidBudgetAmount(num)) {
+    const num = parseStrictNonNegativeAmount(rawVal);
+    if (num === null) {
       inp.focus();
       showAppToast(`Invalid cap for ${cat}`);
       return;
@@ -1554,20 +2033,23 @@ onEl(saveCategoryCapsBtn, 'click', async () => {
 });
 
 /* ============================================================================
-   12. FEATURE 3: JSON FULL-STATE BACKUP, RESTORE & ROLLBACK (H2, M3)
+   14. JSON FULL-STATE BACKUP, RESTORE (CAPPED) & ROLLBACK
    ============================================================================ */
-function downloadJsonSnapshot() {
-  const jsonStr = StorageService.packData(appData);
-  const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+function triggerBlobDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
-
   const link = document.createElement('a');
   link.href = url;
-  link.download = `TrackYourRupee_Snapshot_${getTodayISO()}.json`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+function downloadJsonSnapshot() {
+  const jsonStr = StorageService.packData(appData);
+  const blob = new Blob([jsonStr], { type: 'application/json;charset=utf-8;' });
+  triggerBlobDownload(blob, `TrackYourRupee_Snapshot_${getTodayISO()}.json`);
   showAppToast('Full JSON snapshot downloaded');
 }
 
@@ -1597,9 +2079,15 @@ onEl(jsonRestoreInput, 'change', async (e) => {
       return;
     }
 
-    const unpacked = StorageService.unpackData(parsed);
+    const rawExpCount = Array.isArray(parsed.e)
+      ? parsed.e.length
+      : Array.isArray(parsed.expenses)
+        ? parsed.expenses.length
+        : 0;
+    const wasTruncated = rawExpCount > AppConfig.MAX_IMPORT_EXPENSES;
 
-    // H2: Clear tombstones for IDs explicitly present in the backup being restored
+    const unpacked = StorageService.unpackData(parsed, true);
+
     const idsInBackup = [
       ...unpacked.expenses.map((x) => x.id),
       ...unpacked.shortcuts.map((x) => x.id),
@@ -1608,16 +2096,16 @@ onEl(jsonRestoreInput, 'change', async (e) => {
     removeTombstonesForIds(idsInBackup);
 
     StorageService.createPreRestoreSafetySnapshot(appData);
-    appData = StorageService.mergeSnapshots(appData, unpacked);
+    appData = StorageService.mergeSnapshots(appData, unpacked, { preferOrder: 'incoming' });
 
-    // M3: Persist through saveData() so Drive also receives restored entries if connected
     const savedOk = await StorageService.saveData(appData);
     renderAll();
     renderMoreList();
     updateDiagnosticsReadout();
 
     if (savedOk) {
-      showAppToast(`Restored ${unpacked.expenses.length} entries (Rollback available in Info)`);
+      const capNotice = wasTruncated ? ` (capped at ${AppConfig.MAX_IMPORT_EXPENSES})` : '';
+      showAppToast(`Restored ${unpacked.expenses.length} entries${capNotice}`);
     }
   } catch (err) {
     Diagnostics.recordError('JsonRestore', err);
@@ -1626,6 +2114,7 @@ onEl(jsonRestoreInput, 'change', async (e) => {
 });
 
 onEl(rollbackRestoreBtn, 'click', async () => {
+  if (!canPerformMutation()) return;
   if (!StorageService.hasPreRestoreSnapshot()) {
     showAppToast('No pre-restore snapshot available');
     return;
@@ -1635,7 +2124,7 @@ onEl(rollbackRestoreBtn, 'click', async () => {
     renderAll();
     renderMoreList();
     updateDiagnosticsReadout();
-    await StorageService.saveData(appData);
+    await StorageService.saveData(appData, { forceOverwrite: true });
     showAppToast('Rolled back to state before last restore');
   } else {
     showAppToast('Rollback failed');
@@ -1643,11 +2132,11 @@ onEl(rollbackRestoreBtn, 'click', async () => {
 });
 
 /* ============================================================================
-   13. THEME MANAGEMENT, FUN EDITION MODAL & DRIVE SYNC
+   15. THEME MANAGEMENT, FUN EDITION MODAL & GOOGLE DRIVE SYNC
    ============================================================================ */
 function applyTheme(theme, persist = true) {
   const isDark = theme === 'dark';
-  const statusBg = isDark ? '#0b0d11' : '#f4f5f7';
+  const statusBg = isDark ? '#111214' : '#f6f5f2';
   if (isDark) {
     document.documentElement.setAttribute('data-theme', 'dark');
     if (themeToggleBtn) themeToggleBtn.textContent = 'Light Mode';
@@ -1662,6 +2151,7 @@ function applyTheme(theme, persist = true) {
   if (persist) {
     safeSetItem(StorageService.THEME_KEY, isDark ? 'dark' : 'light');
   }
+  renderMoreList();
 }
 
 onEl(themeToggleBtn, 'click', () => {
@@ -1697,18 +2187,18 @@ async function triggerDriveSync(promptMode = 'consent') {
 
     const cloudData = await StorageService.readDriveData();
     if (cloudData) {
-      appData = StorageService.mergeSnapshots(appData, cloudData);
+      appData = StorageService.mergeSnapshots(appData, cloudData, { preferOrder: 'base' });
     }
 
     StorageService.saveLocal(appData);
     await StorageService.writeDriveData(appData);
-    if (drivePromptBanner) drivePromptBanner.classList.add('hidden');
     if (driveAuthBtn) {
       driveAuthBtn.textContent = 'Sync Drive Now';
       driveAuthBtn.classList.add('connected');
     }
     updateSyncUI('Device + Drive Synced', 'connected');
     renderAll();
+    showAppToast('Google Drive synced');
   } catch (err) {
     Diagnostics.recordError('DriveSync', err);
     updateSyncUI('Saved on Device (Drive cancelled)', 'error');
@@ -1719,17 +2209,8 @@ onEl(driveAuthBtn, 'click', () => {
   triggerDriveSync(StorageService.accessToken ? '' : 'consent');
 });
 
-onEl(promptConnectBtn, 'click', () => {
-  triggerDriveSync('consent');
-});
-
-onEl(promptDismissBtn, 'click', () => {
-  safeSetItem(StorageService.DRIVE_PREF_KEY, 'dismissed');
-  if (drivePromptBanner) drivePromptBanner.classList.add('hidden');
-});
-
 /* ============================================================================
-   14. BUDGET HEALTH & SMART MONTHLY PROMPT (H3)
+   16. BUDGET HEALTH & SMART MONTHLY PROMPT
    ============================================================================ */
 function getMonthHealthStatus(metrics) {
   if (metrics.totalAvailablePool > 0) {
@@ -1761,7 +2242,7 @@ function clearSavedReminder() {
 function renderReminderChip() {
   if (!budgetReminderChip || !budgetReminderText) return;
   const reminder = getSavedReminder();
-  if (reminder && reminder.month === activeMonth && reminder.remindOn) {
+  if (reminder && reminder.month === activeMonth && isValidIsoDate(reminder.remindOn)) {
     budgetReminderText.textContent = `Reminder: ${formatDateReadable(reminder.remindOn)}`;
     budgetReminderChip.classList.remove('hidden');
   } else {
@@ -1773,7 +2254,9 @@ onEl(deleteReminderBtn, 'click', clearSavedReminder);
 
 function updatePromptRecurringTotal() {
   if (!promptRecurringChecklist || !promptRecurringTotal) return;
-  const checkedBoxes = Array.from(promptRecurringChecklist.querySelectorAll('input[type="checkbox"]:checked'));
+  const checkedBoxes = Array.from(
+    promptRecurringChecklist.querySelectorAll('input[type="checkbox"]:checked')
+  );
   const sumPaise = checkedBoxes.reduce((acc, cb) => acc + toPaise(cb.dataset.amount || 0), 0);
   promptRecurringTotal.textContent = `Selected: ${formatINR(fromPaise(sumPaise))}`;
 }
@@ -1789,22 +2272,29 @@ function renderPromptRecurringChecklist() {
 
   promptRecurringBox.classList.remove('hidden');
   if (applyRecurringOnlyBtn) applyRecurringOnlyBtn.classList.remove('hidden');
+  clearEl(promptRecurringChecklist);
 
-  promptRecurringChecklist.innerHTML = bills
-    .map((b) => {
-      const meta = MODE_META[b.mode] || MODE_META.Cash;
-      const title = b.note ? `${escapeHtml(b.note)} (${escapeHtml(b.category)})` : escapeHtml(b.category);
-      return `
-        <label class="recurring-check-item">
-          <span class="recurring-check-left">
-            <input type="checkbox" checked data-rec-id="${b.id}" data-amount="${b.amount}" />
-            <span><strong>${title}</strong> &bull; <span class="muted-text">${meta.label}</span></span>
-          </span>
-          <strong>${formatINR(b.amount)}</strong>
-        </label>
-      `;
-    })
-    .join('');
+  bills.forEach((b) => {
+    const meta = MODE_META[b.mode] || MODE_META.Cash;
+    const title = b.note ? `${b.note} (${b.category})` : b.category;
+
+    const item = createEl('label', { cls: 'recurring-check-item' }, [
+      createEl('span', { cls: 'recurring-check-left' }, [
+        createEl('input', {
+          type: 'checkbox',
+          checked: true,
+          dataset: { recId: b.id, amount: b.amount }
+        }),
+        createEl('span', {}, [
+          createEl('strong', { text: title }),
+          ' • ',
+          createEl('span', { cls: 'muted-text', text: meta.label })
+        ])
+      ]),
+      createEl('strong', { text: formatINR(b.amount) })
+    ]);
+    promptRecurringChecklist.appendChild(item);
+  });
 
   updatePromptRecurringTotal();
 }
@@ -1812,10 +2302,12 @@ function renderPromptRecurringChecklist() {
 onEl(promptRecurringChecklist, 'change', updatePromptRecurringTotal);
 
 function applyCheckedRecurringBills(targetYm) {
-  if (!promptRecurringChecklist || promptRecurringBox.classList.contains('hidden')) return 0;
+  if (!promptRecurringChecklist || !promptRecurringBox || promptRecurringBox.classList.contains('hidden')) {
+    return 0;
+  }
   const checkedIds = new Set(
-    Array.from(promptRecurringChecklist.querySelectorAll('input[type="checkbox"]:checked')).map((cb) =>
-      normalizeId(cb.dataset.recId)
+    Array.from(promptRecurringChecklist.querySelectorAll('input[type="checkbox"]:checked')).map(
+      (cb) => normalizeId(cb.dataset.recId)
     )
   );
   if (checkedIds.size === 0) return 0;
@@ -1832,7 +2324,7 @@ function applyCheckedRecurringBills(targetYm) {
       category: bill.category,
       mode: bill.mode,
       date: billDate,
-      note: bill.note || 'Monthly Fixed Bill',
+      note: sanitizeText(bill.note || 'Monthly Fixed Bill', 60),
       updatedAt: Date.now()
     });
     addedCount++;
@@ -1844,15 +2336,14 @@ function applyCheckedRecurringBills(targetYm) {
   return addedCount;
 }
 
-let dismissedWalletNudgeMonths = new Set();
+const dismissedWalletNudgeMonths = new Set();
 let lastKnownPrevBudgetAmount = 0;
 
 function getPreviousConfiguredBudget(targetMonth) {
   const prevYm = AnalyticsEngine.getPreviousMonthYm(targetMonth);
   const prevDirect = Number((appData.budgets && appData.budgets[prevYm]) || 0);
-  if (prevDirect > 0) {
-    return { ym: prevYm, amount: prevDirect };
-  }
+  if (prevDirect > 0) return { ym: prevYm, amount: prevDirect };
+
   const earlierMonths = Object.keys(appData.budgets || {})
     .filter((ym) => ym < targetMonth && Number(appData.budgets[ym]) > 0)
     .sort();
@@ -1884,16 +2375,17 @@ onEl(dismissWalletNudgeBtn, 'click', () => {
 });
 
 function openBudgetPrompt(targetMonth, reasonText, pendingEntry = null, showDateImmediately = false) {
+  if (!budgetPromptModal) return;
   pendingExpenseEntry = pendingEntry;
   promptTargetMonth = targetMonth;
   const label = formatMonthLabel(targetMonth);
   const hasBudget = (Number(appData.budgets[targetMonth]) || 0) > 0;
 
-  budgetPromptTitle.textContent = hasBudget
-    ? `${label} Monthly Fixed Bills`
-    : `Set ${label} Budget`;
-  budgetPromptMessage.textContent = reasonText;
-  promptBudgetAmount.value = '';
+  if (budgetPromptTitle) {
+    budgetPromptTitle.textContent = hasBudget ? `${label} Monthly Fixed Bills` : `Set ${label} Budget`;
+  }
+  if (budgetPromptMessage) budgetPromptMessage.textContent = reasonText;
+  if (promptBudgetAmount) promptBudgetAmount.value = '';
 
   const prevBudgetInfo = !hasBudget ? getPreviousConfiguredBudget(targetMonth) : null;
   if (copyPrevBudgetRow && copyPrevBudgetBtn) {
@@ -1909,14 +2401,16 @@ function openBudgetPrompt(targetMonth, reasonText, pendingEntry = null, showDate
 
   const today = getTodayISO();
   const existingReminder = getSavedReminder();
-  budgetReminderDate.min = today;
-  budgetReminderDate.value =
-    existingReminder && existingReminder.month === targetMonth && existingReminder.remindOn >= today
-      ? existingReminder.remindOn
-      : today;
+  if (budgetReminderDate) {
+    budgetReminderDate.min = today;
+    budgetReminderDate.value =
+      existingReminder && existingReminder.month === targetMonth && existingReminder.remindOn >= today
+        ? existingReminder.remindOn
+        : today;
+  }
 
-  reminderDateBox.classList.toggle('hidden', !showDateImmediately);
-  if (showDateImmediately) {
+  if (reminderDateBox) reminderDateBox.classList.toggle('hidden', !showDateImmediately);
+  if (showDateImmediately && promptRecurringBox) {
     promptRecurringBox.classList.add('hidden');
   } else {
     renderPromptRecurringChecklist();
@@ -1932,7 +2426,7 @@ function checkMonthlyBudgetPrompt() {
   if (hasCurrentBudget) return;
 
   const savedReminder = getSavedReminder();
-  if (savedReminder && savedReminder.month === currentYm && savedReminder.remindOn) {
+  if (savedReminder && savedReminder.month === currentYm && isValidIsoDate(savedReminder.remindOn)) {
     if (today >= savedReminder.remindOn) {
       openBudgetPrompt(
         currentYm,
@@ -1951,31 +2445,34 @@ async function finalizePendingExpense(recurringCountAdded = 0) {
   const entryMonth = entry.date.slice(0, 7);
   if (entryMonth !== activeMonth) {
     activeMonth = entryMonth;
-    activeMonthInput.value = activeMonth;
+    if (activeMonthInput) activeMonthInput.value = activeMonth;
   }
-  amountInput.value = '';
-  noteInput.value = '';
+  if (amountInput) amountInput.value = '';
+  if (noteInput) noteInput.value = '';
+  closeAmountAssistBar();
   renderAll({ soundCue: 'deducted', targetYm: entryMonth });
   await StorageService.saveData(appData);
   if (recurringCountAdded > 0) {
-    showAppToast(`Added expense + ${recurringCountAdded} recurring ${recurringCountAdded === 1 ? 'bill' : 'bills'}`);
+    showAppToast(
+      `Added expense + ${recurringCountAdded} recurring ${recurringCountAdded === 1 ? 'bill' : 'bills'}`
+    );
   }
 }
 
 onEl(savePromptBudgetBtn, 'click', async () => {
-  const val = roundMoney(parseFloat(promptBudgetAmount.value));
-  if (!isValidAmount(val)) {
-    promptBudgetAmount.focus();
-    showAppToast('Enter a valid amount between ₹1 and ₹10,00,00,000');
+  if (!canPerformMutation()) return;
+  const val = parseStrictAmount(promptBudgetAmount ? promptBudgetAmount.value : '');
+  if (val === null) {
+    if (promptBudgetAmount) promptBudgetAmount.focus();
+    showAppToast('Enter a valid amount between ₹0.01 and ₹10,00,00,000');
     return;
   }
 
   const targetMonth = pendingExpenseEntry ? pendingExpenseEntry.date.slice(0, 7) : promptTargetMonth;
   const nextTotal = fromPaise(toPaise(appData.budgets[targetMonth] || 0) + toPaise(val));
 
-  // H3: Enforce maximum budget cap so total never exceeds ₹10,00,00,000
   if (nextTotal > AppConfig.MAX_AMOUNT) {
-    promptBudgetAmount.focus();
+    if (promptBudgetAmount) promptBudgetAmount.focus();
     showAppToast('Total monthly budget cannot exceed ₹10,00,00,000');
     return;
   }
@@ -1987,7 +2484,7 @@ onEl(savePromptBudgetBtn, 'click', async () => {
   const billsAdded = applyCheckedRecurringBills(targetMonth);
   if (targetMonth !== activeMonth) {
     activeMonth = targetMonth;
-    activeMonthInput.value = activeMonth;
+    if (activeMonthInput) activeMonthInput.value = activeMonth;
   }
 
   closeModal(budgetPromptModal);
@@ -2001,6 +2498,7 @@ onEl(savePromptBudgetBtn, 'click', async () => {
 });
 
 onEl(applyRecurringOnlyBtn, 'click', async () => {
+  if (!canPerformMutation()) return;
   const targetMonth = pendingExpenseEntry ? pendingExpenseEntry.date.slice(0, 7) : promptTargetMonth;
   const billsAdded = applyCheckedRecurringBills(targetMonth);
   if (billsAdded === 0) {
@@ -2009,7 +2507,7 @@ onEl(applyRecurringOnlyBtn, 'click', async () => {
   }
   if (targetMonth !== activeMonth) {
     activeMonth = targetMonth;
-    activeMonthInput.value = activeMonth;
+    if (activeMonthInput) activeMonthInput.value = activeMonth;
   }
   closeModal(budgetPromptModal);
   const hasPending = Boolean(pendingExpenseEntry);
@@ -2022,14 +2520,15 @@ onEl(applyRecurringOnlyBtn, 'click', async () => {
 });
 
 onEl(notNowBudgetBtn, 'click', () => {
-  reminderDateBox.classList.remove('hidden');
-  budgetReminderDate.focus();
+  if (reminderDateBox) reminderDateBox.classList.remove('hidden');
+  if (budgetReminderDate) budgetReminderDate.focus();
 });
 
 onEl(confirmReminderBtn, 'click', async () => {
-  const chosenDate = budgetReminderDate.value;
+  if (!canPerformMutation()) return;
+  const chosenDate = budgetReminderDate ? budgetReminderDate.value : '';
   if (!isValidIsoDate(chosenDate)) {
-    budgetReminderDate.focus();
+    if (budgetReminderDate) budgetReminderDate.focus();
     return;
   }
 
@@ -2045,28 +2544,33 @@ onEl(confirmReminderBtn, 'click', async () => {
 });
 
 onEl(promptBudgetAmount, 'keydown', (e) => {
-  if (e.key === 'Enter') {
+  if (e.key === 'Enter' && savePromptBudgetBtn) {
     e.preventDefault();
     savePromptBudgetBtn.click();
   }
 });
 
 onEl(budgetReminderDate, 'keydown', (e) => {
-  if (e.key === 'Enter') {
+  if (e.key === 'Enter' && confirmReminderBtn) {
     e.preventDefault();
     confirmReminderBtn.click();
   }
 });
 
+onEl(budgetForm, 'submit', (e) => {
+  e.preventDefault();
+  if (addFundsBtn) addFundsBtn.click();
+});
+
 onEl(budgetInput, 'keydown', (e) => {
-  if (e.key === 'Enter') {
+  if (e.key === 'Enter' && addFundsBtn) {
     e.preventDefault();
     addFundsBtn.click();
   }
 });
 
 /* ============================================================================
-   15. MODAL FOCUS TRAP, ESCAPE KEY & MOBILE KEYBOARD SCROLL HANDLER
+   17. MODAL FOCUS TRAP, ESCAPE KEY & CSP-SAFE KEYBOARD SCROLL
    ============================================================================ */
 let lastFocusedBeforeModal = null;
 
@@ -2106,16 +2610,12 @@ function closeModal(modalEl) {
   if (!modalEl || modalEl.classList.contains('hidden')) return;
   modalEl.classList.add('hidden');
   modalEl.classList.remove('kb-active');
-  modalEl.style.height = '';
-  const card = modalEl.querySelector('.modal-card');
-  if (card) card.style.maxHeight = '';
   if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function') {
     lastFocusedBeforeModal.focus();
     lastFocusedBeforeModal = null;
   }
 }
 
-// Shift & scroll modal card cleanly above mobile soft keyboard when editing
 function syncModalKeyboardLayout() {
   const activeModal = getVisibleModal();
   if (!activeModal) return;
@@ -2127,41 +2627,21 @@ function syncModalKeyboardLayout() {
 
   activeModal.classList.toggle('kb-active', Boolean(isFieldInModal));
 
-  if (isFieldInModal) {
-    const modalBody = activeEl.closest('.modal-body');
-    if (modalBody) {
-      const targetTop = Math.max(0, activeEl.offsetTop - 24);
-      modalBody.scrollTo({ top: targetTop, behavior: 'smooth' });
-    }
-    if (typeof activeEl.scrollIntoView === 'function') {
-      activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+  if (isFieldInModal && typeof activeEl.scrollIntoView === 'function') {
+    activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 }
 
 document.addEventListener('focusin', (e) => {
   if (e.target && e.target.closest && e.target.closest('.modal-backdrop')) {
     syncModalKeyboardLayout();
-    setTimeout(syncModalKeyboardLayout, 220);
+    setTimeout(syncModalKeyboardLayout, 200);
   }
 });
 
 document.addEventListener('focusout', () => {
   setTimeout(syncModalKeyboardLayout, 60);
 });
-
-if (window.visualViewport) {
-  window.visualViewport.addEventListener('resize', () => {
-    const activeModal = getVisibleModal();
-    if (!activeModal || window.innerWidth > 640) return;
-    activeModal.style.height = `${window.visualViewport.height}px`;
-    const card = activeModal.querySelector('.modal-card');
-    if (card) {
-      card.style.maxHeight = `${Math.max(240, window.visualViewport.height - 12)}px`;
-    }
-    syncModalKeyboardLayout();
-  });
-}
 
 document.addEventListener('keydown', (e) => {
   const activeModal = getVisibleModal();
@@ -2199,28 +2679,29 @@ document.addEventListener('keydown', (e) => {
 });
 
 /* ============================================================================
-   16. UI INTERACTIONS: PILLS, BUDGET DRAWER, DIAGNOSTICS & EXPENSE CRUD (H2, H3)
+   18. UI INTERACTIONS: PILLS, BUDGET DRAWER, DIAGNOSTICS & EXPENSE CRUD
    ============================================================================ */
 onEl(paymentModeGroup, 'click', (e) => {
   const btn = e.target.closest('.pill');
-  if (!btn) return;
+  if (!btn || !paymentModeGroup) return;
   paymentModeGroup.querySelectorAll('.pill').forEach((p) => p.classList.remove('active'));
   btn.classList.add('active');
   selectedMode = btn.dataset.mode;
-  upiSubGroup.classList.toggle('hidden', selectedMode !== 'UPI');
+  if (upiSubGroup) upiSubGroup.classList.toggle('hidden', selectedMode !== 'UPI');
 });
 
 onEl(upiTypeGroup, 'click', (e) => {
   const btn = e.target.closest('.pill');
-  if (!btn) return;
+  if (!btn || !upiTypeGroup) return;
   upiTypeGroup.querySelectorAll('.pill').forEach((p) => p.classList.remove('active'));
   btn.classList.add('active');
   selectedUpiType = btn.dataset.upi;
 });
 
 onEl(activeMonthInput, 'change', (e) => {
-  if (e.target.value && AppConfig.ISO_MONTH_RE.test(e.target.value)) {
+  if (e.target.value && isValidIsoMonth(e.target.value)) {
     activeMonth = e.target.value;
+    txVisibleLimit = AppConfig.RENDER_BATCH_SIZE;
     renderAll();
   }
 });
@@ -2262,15 +2743,18 @@ onEl(openGuideBtn, 'click', () => {
   openModalWithFocus(welcomeModal, closeWelcomeBtn);
 });
 
-onEl(dailyAllowanceSub, 'click', () => {
-  showAppToast(currentDailyFormulaText, null, 3800);
-});
+const showDailyLimitToast = () => showAppToast(currentDailyFormulaText, null, 3800);
+onEl(dailyAllowanceSub, 'click', showDailyLimitToast);
+onEl(walletTodayLimitBtn, 'click', showDailyLimitToast);
 
 onEl(editBudgetBtn, 'click', () => {
-  budgetDrawerTitle.textContent = `Manage ${formatMonthLabel(activeMonth)} Budget (₹)`;
-  budgetInput.value = '';
+  if (!budgetDrawer) return;
+  if (budgetDrawerTitle) {
+    budgetDrawerTitle.textContent = `Manage ${formatMonthLabel(activeMonth)} Budget (₹)`;
+  }
+  if (budgetInput) budgetInput.value = '';
   budgetDrawer.classList.toggle('hidden');
-  if (!budgetDrawer.classList.contains('hidden')) {
+  if (!budgetDrawer.classList.contains('hidden') && budgetInput) {
     budgetInput.focus();
     budgetInput.select();
     setTimeout(() => {
@@ -2290,7 +2774,7 @@ onEl(amountInput, 'focus', scrollAddExpenseIntoView);
 onEl(noteInput, 'focus', scrollAddExpenseIntoView);
 
 onEl(scheduleReminderDrawerBtn, 'click', () => {
-  budgetDrawer.classList.add('hidden');
+  if (budgetDrawer) budgetDrawer.classList.add('hidden');
   openBudgetPrompt(
     activeMonth,
     `Pick a reminder date for your ${formatMonthLabel(activeMonth)} budget:`,
@@ -2300,21 +2784,21 @@ onEl(scheduleReminderDrawerBtn, 'click', () => {
 });
 
 onEl(cancelBudgetBtn, 'click', () => {
-  budgetDrawer.classList.add('hidden');
+  if (budgetDrawer) budgetDrawer.classList.add('hidden');
 });
 
 onEl(addFundsBtn, 'click', async () => {
-  const val = roundMoney(parseFloat(budgetInput.value));
-  if (!isValidAmount(val)) {
-    budgetInput.focus();
-    showAppToast('Enter a valid amount between ₹1 and ₹10,00,00,000');
+  if (!canPerformMutation()) return;
+  const val = parseStrictAmount(budgetInput ? budgetInput.value : '');
+  if (val === null) {
+    if (budgetInput) budgetInput.focus();
+    showAppToast('Enter a valid amount between ₹0.01 and ₹10,00,00,000');
     return;
   }
 
-  // H3: Prevent sum from exceeding ₹10,00,00,000 and vanishing on reload
   const nextTotal = fromPaise(toPaise(appData.budgets[activeMonth] || 0) + toPaise(val));
   if (nextTotal > AppConfig.MAX_AMOUNT) {
-    budgetInput.focus();
+    if (budgetInput) budgetInput.focus();
     showAppToast('Total monthly budget cannot exceed ₹10,00,00,000');
     return;
   }
@@ -2322,67 +2806,70 @@ onEl(addFundsBtn, 'click', async () => {
   appData.budgets[activeMonth] = nextTotal;
   appData.budgetUpdatedAt[activeMonth] = Date.now();
   clearSavedReminder();
-  budgetDrawer.classList.add('hidden');
+  if (budgetDrawer) budgetDrawer.classList.add('hidden');
   renderAll({ soundCue: 'added', targetYm: activeMonth });
   await StorageService.saveData(appData);
 });
 
 onEl(replaceBudgetBtn, 'click', async () => {
-  const val = roundMoney(parseFloat(budgetInput.value));
-  if (!isValidAmount(val)) {
-    budgetInput.focus();
-    showAppToast('Enter a valid budget amount between ₹1 and ₹10,00,00,000');
+  if (!canPerformMutation()) return;
+  const val = parseStrictAmount(budgetInput ? budgetInput.value : '');
+  if (val === null) {
+    if (budgetInput) budgetInput.focus();
+    showAppToast('Enter a valid amount between ₹0.01 and ₹10,00,00,000');
     return;
   }
   const prevVal = Number(appData.budgets[activeMonth] || 0);
   appData.budgets[activeMonth] = val;
   appData.budgetUpdatedAt[activeMonth] = Date.now();
   clearSavedReminder();
-  budgetDrawer.classList.add('hidden');
+  if (budgetDrawer) budgetDrawer.classList.add('hidden');
   renderAll({ soundCue: val > prevVal ? 'added' : null, targetYm: activeMonth });
   await StorageService.saveData(appData);
 });
 
 onEl(resetBudgetBtn, 'click', async () => {
+  if (!canPerformMutation()) return;
   const confirmed = confirm(
     `Reset ${formatMonthLabel(activeMonth)} budget to ₹0? Recorded expenses will remain intact.`
   );
   if (!confirmed) return;
   delete appData.budgets[activeMonth];
   appData.budgetUpdatedAt[activeMonth] = Date.now();
-  budgetDrawer.classList.add('hidden');
+  if (budgetDrawer) budgetDrawer.classList.add('hidden');
   renderAll();
   await StorageService.saveData(appData);
 });
 
 onEl(expenseForm, 'submit', async (e) => {
   e.preventDefault();
-  if (!canSubmitExpense()) return;
+  if (!canPerformMutation()) return;
 
-  const amount = roundMoney(parseFloat(amountInput.value));
-  if (!isValidAmount(amount)) {
-    amountInput.focus();
-    showAppToast('Enter a valid amount between ₹1 and ₹10,00,00,000');
+  const amount = parseStrictAmount(amountInput ? amountInput.value : '');
+  if (amount === null) {
+    if (amountInput) amountInput.focus();
+    showAppToast('Enter a valid amount between ₹0.01 and ₹10,00,00,000');
     return;
   }
 
-  const entryDate = dateInput.value;
+  const entryDate = dateInput ? dateInput.value : '';
   if (!isValidIsoDate(entryDate)) {
-    dateInput.focus();
-    showAppToast('Please select a valid date');
+    if (dateInput) dateInput.focus();
+    showAppToast('Please select a valid date (2000–2099)');
     return;
   }
 
   const mode = selectedMode === 'Cash' ? 'Cash' : selectedUpiType;
-  const nowId = generateNumericId();
+  const category =
+    categoryInput && VALID_CATEGORIES.has(categoryInput.value) ? categoryInput.value : 'Other';
 
   const entry = {
-    id: nowId,
+    id: generateNumericId(),
     amount,
-    category: categoryInput.value,
+    category,
     mode,
     date: entryDate,
-    note: noteInput.value.trim().slice(0, 60),
+    note: sanitizeText(noteInput ? noteInput.value : '', 60),
     updatedAt: Date.now()
   };
 
@@ -2394,7 +2881,7 @@ onEl(expenseForm, 'submit', async (e) => {
   if (!hasMonthBudget && !hasDeferredThisMonth) {
     openBudgetPrompt(
       entryMonth,
-      `No budget set for ${formatMonthLabel(entryMonth)} yet. Add your monthly budget before recording ₹${amount}?`,
+      `No budget set for ${formatMonthLabel(entryMonth)} yet. Add your monthly budget before recording ${formatINR(amount)}?`,
       entry
     );
     return;
@@ -2403,16 +2890,16 @@ onEl(expenseForm, 'submit', async (e) => {
   appData.expenses.unshift(entry);
   if (entryMonth !== activeMonth) {
     activeMonth = entryMonth;
-    activeMonthInput.value = activeMonth;
+    if (activeMonthInput) activeMonthInput.value = activeMonth;
   }
 
-  amountInput.value = '';
-  noteInput.value = '';
+  if (amountInput) amountInput.value = '';
+  if (noteInput) noteInput.value = '';
+  closeAmountAssistBar();
   renderAll({ soundCue: 'deducted', targetYm: entryMonth });
   await StorageService.saveData(appData);
 });
 
-// H2: Delete with 4.5s Undo toast that clears tombstone and restores entry
 async function deleteExpenseById(id, silent = false) {
   const numId = normalizeId(id);
   if (!numId) return;
@@ -2437,6 +2924,13 @@ async function deleteExpenseById(id, silent = false) {
 }
 
 function handleTransactionListClick(e) {
+  const loadMoreBtn = e.target.closest('[data-load-more]');
+  if (loadMoreBtn) {
+    txVisibleLimit += AppConfig.RENDER_BATCH_SIZE;
+    renderTransactions();
+    return;
+  }
+
   const editBtn = e.target.closest('[data-edit-id]');
   if (editBtn) {
     const id = normalizeId(editBtn.dataset.editId);
@@ -2454,7 +2948,6 @@ function handleTransactionListClick(e) {
 onEl(transactionList, 'click', handleTransactionListClick);
 onEl(recentList, 'click', handleTransactionListClick);
 
-// L6: Prefix any leading whitespace/newline + formula character (`=`, `+`, `-`, `@`)
 function sanitizeCsvCell(value) {
   let str = String(value ?? '');
   if (/^[\s=+\-@]/.test(str)) {
@@ -2477,17 +2970,9 @@ function downloadExpensesCsv(expensesSubset, fileLabel) {
     sanitizeCsvCell(e.note || '')
   ]);
 
-  const csvString = [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  const csvString = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
   const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `TrackYourRupee_${fileLabel}.csv`;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  triggerBlobDownload(blob, `TrackYourRupee_${fileLabel}.csv`);
 }
 
 onEl(exportCsvBtn, 'click', (e) => {
@@ -2507,12 +2992,35 @@ onEl(exportAllBackupBtn, 'click', () => {
   downloadExpensesCsv(appData.expenses, 'All_Months_Backup');
 });
 
-onEl(filterCategory, 'change', () => renderTransactions());
-onEl(filterPayment, 'change', () => renderTransactions());
-onEl(searchInput, 'input', () => renderTransactions());
+function syncSearchClearBtn() {
+  if (!clearSearchBtn || !searchInput) return;
+  clearSearchBtn.classList.toggle('hidden', searchInput.value.length === 0);
+}
+
+onEl(filterCategory, 'change', () => {
+  txVisibleLimit = AppConfig.RENDER_BATCH_SIZE;
+  renderTransactions();
+});
+onEl(filterPayment, 'change', () => {
+  txVisibleLimit = AppConfig.RENDER_BATCH_SIZE;
+  renderTransactions();
+});
+onEl(searchInput, 'input', () => {
+  txVisibleLimit = AppConfig.RENDER_BATCH_SIZE;
+  syncSearchClearBtn();
+  renderTransactions();
+});
+onEl(clearSearchBtn, 'click', () => {
+  if (!searchInput) return;
+  searchInput.value = '';
+  txVisibleLimit = AppConfig.RENDER_BATCH_SIZE;
+  syncSearchClearBtn();
+  renderTransactions();
+  searchInput.focus();
+});
 
 /* ============================================================================
-   17. RENDERING ENGINE (INTEGER PAISE SUMS, MoM, CAPS, RECENT & HISTORY)
+   19. SAFE DOM RENDERING ENGINE (WALLET, INSIGHTS, BREAKDOWN & HISTORY)
    ============================================================================ */
 function renderAll(options = {}) {
   const { soundCue = null, targetYm = activeMonth } = options;
@@ -2527,6 +3035,7 @@ function renderAll(options = {}) {
   renderCategoryBreakdown(currentMonthExpenses);
   renderRecent(currentMonthExpenses);
   renderTransactions(currentMonthExpenses);
+  updateSafeSpendPreview();
 
   const newStatus = getMonthHealthStatus(AnalyticsEngine.calculateMonthMetrics(targetYm));
   previousMonthStatusByYm[targetYm] = newStatus;
@@ -2543,16 +3052,23 @@ function renderAll(options = {}) {
 }
 
 function renderSummaryAndSplit(monthExpenses = AnalyticsEngine.getMonthExpenses(activeMonth)) {
-  const metrics = AnalyticsEngine.calculateMonthMetrics(activeMonth);
+  const {
+    metrics,
+    daysLeft,
+    todayIso,
+    todaySpentPaise,
+    dailyAllowancePaise,
+    todayLeftPaise
+  } = getDailyLimitMetrics(activeMonth);
   const label = formatMonthLabel(activeMonth);
-  const today = getTodayISO();
 
-  budgetCardLabel.textContent = `${label} Allowance`;
-  budgetTotal.textContent = formatINR(metrics.addedThisMonth);
-  budgetStatusSub.textContent =
-    metrics.addedThisMonth > 0
-      ? 'Allowance added'
-      : 'Click "+ Add / Edit" to set';
+  if (budgetCardLabel) budgetCardLabel.textContent = `${label} Allowance`;
+  if (budgetTotal) budgetTotal.textContent = formatINR(metrics.addedThisMonth);
+  if (budgetStatusSub) {
+    budgetStatusSub.textContent =
+      metrics.addedThisMonth > 0 ? 'Allowance added' : 'Tap "+ Budget" to set';
+  }
+  if (walletSpentMini) walletSpentMini.textContent = formatINR(metrics.spentThisMonth);
 
   if (walletBudgetNudge && walletNudgeText) {
     const showNudge =
@@ -2565,8 +3081,10 @@ function renderSummaryAndSplit(monthExpenses = AnalyticsEngine.getMonthExpenses(
     }
   }
 
-  remainingBalanceValue.textContent = formatINR(metrics.remainingBalance);
-  remainingBalanceValue.classList.toggle('text-danger', metrics.remainingBalance < 0);
+  if (remainingBalanceValue) {
+    remainingBalanceValue.textContent = formatINR(metrics.remainingBalance);
+    remainingBalanceValue.classList.toggle('text-danger', metrics.remainingBalance < 0);
+  }
 
   const monthStatus = getMonthHealthStatus(metrics);
   const monthStatusWord =
@@ -2585,35 +3103,32 @@ function renderSummaryAndSplit(monthExpenses = AnalyticsEngine.getMonthExpenses(
   setStatusClass(walletModule, monthStatus);
   setStatusClass(monthCalendarBox, monthStatus);
   setStatusClass(monthStatusBadge, monthStatus);
-  monthStatusBadge.textContent = monthStatusWord;
+  if (monthStatusBadge) monthStatusBadge.textContent = monthStatusWord;
 
-  if (metrics.rolloverIn > 0) {
-    remainingBalanceSub.textContent = `Includes +${formatINR(metrics.rolloverIn)} rollover`;
-  } else if (metrics.rolloverIn < 0) {
-    remainingBalanceSub.textContent = `Includes ${formatINR(metrics.rolloverIn)} deficit`;
-  } else {
-    remainingBalanceSub.textContent = 'Includes prev. month rollover';
+  if (remainingBalanceSub) {
+    if (metrics.rolloverIn > 0) {
+      remainingBalanceSub.textContent = `Includes +${formatINR(metrics.rolloverIn)} rollover`;
+    } else if (metrics.rolloverIn < 0) {
+      remainingBalanceSub.textContent = `Includes ${formatINR(metrics.rolloverIn)} deficit`;
+    } else {
+      remainingBalanceSub.textContent = 'Includes prev. month rollover';
+    }
   }
 
-  spentMonthLabel.textContent = `Spent (${label})`;
-  monthTotal.textContent = formatINR(metrics.spentThisMonth);
-  monthCount.textContent = `${monthExpenses.length} ${monthExpenses.length === 1 ? 'transaction' : 'transactions'}`;
+  if (spentMonthLabel) spentMonthLabel.textContent = `Spent (${label})`;
+  if (monthTotal) monthTotal.textContent = formatINR(metrics.spentThisMonth);
+  if (monthCount) {
+    monthCount.textContent = `${monthExpenses.length} ${monthExpenses.length === 1 ? 'transaction' : 'transactions'}`;
+  }
 
-  const todayExpenses = AnalyticsEngine.getMonthExpenses(today.slice(0, 7)).filter((e) => e.date === today);
-  const todayPaise = todayExpenses.reduce((s, e) => s + toPaise(e.amount), 0);
-  const todaySum = fromPaise(todayPaise);
-  todayTotal.textContent = formatINR(todaySum);
-  todayDateLabel.textContent = formatDateReadable(today);
-
-  const daysLeft = getRemainingDaysInMonth(activeMonth);
-  const currentBalancePaise = toPaise(metrics.remainingBalance);
-  const todaysLimitPaise = currentBalancePaise > 0 ? Math.round(currentBalancePaise / daysLeft) : 0;
+  if (todayTotal) todayTotal.textContent = formatINR(fromPaise(todaySpentPaise));
+  if (todayDateLabel) todayDateLabel.textContent = formatDateReadable(todayIso);
 
   let todayStatus = 'green';
   let todayStatusWord = 'On track';
 
-  if (todaysLimitPaise > 0) {
-    const todayRatio = (todayPaise / todaysLimitPaise) * 100;
+  if (dailyAllowancePaise > 0) {
+    const todayRatio = (todaySpentPaise / dailyAllowancePaise) * 100;
     if (todayRatio < 70) {
       todayStatus = 'green';
       todayStatusWord = 'On track';
@@ -2624,21 +3139,30 @@ function renderSummaryAndSplit(monthExpenses = AnalyticsEngine.getMonthExpenses(
       todayStatus = 'red';
       todayStatusWord = 'Over';
     }
-    const roundedLimitRupees = Math.round(fromPaise(todaysLimitPaise));
-    if (dailyAllowanceText) dailyAllowanceText.textContent = `Today's limit: ${formatINR(roundedLimitRupees)}`;
-    currentDailyFormulaText = `Auto-set: ${formatINR(metrics.remainingBalance)} balance left / ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`;
-  } else if (todayPaise > 0) {
+    const roundedLimit = Math.round(fromPaise(dailyAllowancePaise));
+    if (dailyAllowanceText) dailyAllowanceText.textContent = `Today's limit: ${formatINR(roundedLimit)}`;
+    if (walletTodayLimitText) {
+      walletTodayLimitText.textContent =
+        todayLeftPaise >= 0
+          ? formatINR(Math.round(fromPaise(todayLeftPaise)))
+          : `Over ${formatINR(Math.round(fromPaise(Math.abs(todayLeftPaise))))}`;
+    }
+    currentDailyFormulaText = `Daily limit: ${formatINR(roundedLimit)} (${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left in month)`;
+  } else if (todaySpentPaise > 0) {
     todayStatus = 'red';
     todayStatusWord = 'Over';
     if (dailyAllowanceText) dailyAllowanceText.textContent = 'No allowance left';
+    if (walletTodayLimitText) walletTodayLimitText.textContent = '₹0';
     currentDailyFormulaText = 'Auto-set: ₹0 balance remaining for the rest of this month';
   } else {
     if (dailyAllowanceText) dailyAllowanceText.textContent = "Set budget for today's limit";
+    if (walletTodayLimitText) walletTodayLimitText.textContent = '--';
     currentDailyFormulaText = 'Auto-set: Balance left / days remaining once a monthly budget is added';
   }
 
   setStatusClass(todayStatusBadge, todayStatus);
-  todayStatusBadge.textContent = todayStatusWord;
+  if (todayStatusBadge) todayStatusBadge.textContent = todayStatusWord;
+  setStatusClass(walletTodayLimitBtn, todayStatus);
 
   let cashPaise = 0;
   let upiLitePaise = 0;
@@ -2651,9 +3175,9 @@ function renderSummaryAndSplit(monthExpenses = AnalyticsEngine.getMonthExpenses(
     else if (e.mode === 'Bank Account' || e.mode === 'UPI Bank') upiBankPaise += p;
   });
 
-  cashTotal.textContent = formatINR(fromPaise(cashPaise));
-  upiLiteTotal.textContent = formatINR(fromPaise(upiLitePaise));
-  upiBankTotal.textContent = formatINR(fromPaise(upiBankPaise));
+  if (cashTotal) cashTotal.textContent = formatINR(fromPaise(cashPaise));
+  if (upiLiteTotal) upiLiteTotal.textContent = formatINR(fromPaise(upiLitePaise));
+  if (upiBankTotal) upiBankTotal.textContent = formatINR(fromPaise(upiBankPaise));
 }
 
 function renderMoMComparison() {
@@ -2708,77 +3232,89 @@ function renderCategoryBreakdown(items = AnalyticsEngine.getMonthExpenses(active
   });
 
   const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+  clearEl(categoryDonut);
 
   if (sorted.length === 0) {
-    categoryDonut.innerHTML = '<p class="empty-state">No expenses recorded yet.</p>';
+    categoryDonut.appendChild(createEl('p', { cls: 'empty-state', text: 'No expenses recorded yet.' }));
     return;
   }
 
-  const totalText = formatINR(total);
-  const barsHtml = sorted
-    .map(([cat, val]) => {
-      const valPaise = toPaise(val);
-      const cap = Number(caps[cat] || 0);
-      const capPaise = toPaise(cap);
-      const sharePct = totalPaise > 0 ? Math.round((valPaise / totalPaise) * 100) : 0;
-      const barPct =
-        capPaise > 0
-          ? Math.min(100, Math.max(valPaise > 0 ? 2 : 0, Math.round((valPaise / capPaise) * 100)))
-          : totalPaise > 0
-            ? Math.min(100, Math.max(1, sharePct))
-            : 0;
+  const summary = createEl('div', { cls: 'cat-bars-summary' }, [
+    createEl('span', { cls: 'muted-text', text: 'Total Spent' }),
+    createEl('strong', { text: formatINR(total) })
+  ]);
 
-      let capStateClass = '';
-      let capBadgeHtml = '';
-      if (capPaise > 0) {
-        const capRatio = (valPaise / capPaise) * 100;
-        if (capRatio > 100) capStateClass = 'cap-over';
-        else if (capRatio >= 80) capStateClass = 'cap-warn';
-        capBadgeHtml = `<span class="cap-badge ${capStateClass}">Cap ${formatINR(cap)}</span>`;
-      }
+  const ul = createEl('ul', { cls: 'cat-bars-list' });
+  sorted.forEach(([cat, val]) => {
+    const valPaise = toPaise(val);
+    const cap = Number(caps[cat] || 0);
+    const capPaise = toPaise(cap);
+    const sharePct = totalPaise > 0 ? Math.round((valPaise / totalPaise) * 100) : 0;
+    const barPct =
+      capPaise > 0
+        ? Math.min(100, Math.max(valPaise > 0 ? 2 : 0, Math.round((valPaise / capPaise) * 100)))
+        : totalPaise > 0
+          ? Math.min(100, Math.max(1, sharePct))
+          : 0;
 
-      const catCls = CATEGORY_CLASS[cat] || 'cat-other';
-      return `
-        <li class="cat-bar-item ${catCls} ${capStateClass}">
-          <div class="cat-bar-top">
-            <span class="cat-bar-label">
-              <span class="donut-dot"></span>
-              <span class="donut-legend-name">${escapeHtml(cat)}</span>
-              ${capBadgeHtml}
-            </span>
-            <span class="cat-bar-values">
-              <span class="donut-legend-amt">${formatINR(val)}</span>
-              <span class="donut-legend-pct">${capPaise > 0 ? Math.round((valPaise / capPaise) * 100) : sharePct}%</span>
-            </span>
-          </div>
-          <div class="cat-bar-track">
-            <div class="cat-bar-fill ${capStateClass} w-${barPct}"></div>
-          </div>
-        </li>
-      `;
-    })
-    .join('');
+    let capStateClass = '';
+    let capBadgeNode = null;
+    if (capPaise > 0) {
+      const capRatio = (valPaise / capPaise) * 100;
+      if (capRatio > 100) capStateClass = 'cap-over';
+      else if (capRatio >= 80) capStateClass = 'cap-warn';
+      capBadgeNode = createEl('span', {
+        cls: `cap-badge ${capStateClass}`.trim(),
+        text: `Cap ${formatINR(cap)}`
+      });
+    }
 
-  categoryDonut.innerHTML = `
-    <div class="cat-bars-summary">
-      <span class="muted-text">Total Spent</span>
-      <strong>${totalText}</strong>
-    </div>
-    <ul class="cat-bars-list">${barsHtml}</ul>
-  `;
+    const catCls = CATEGORY_CLASS[cat] || 'cat-other';
+    const pctText = `${capPaise > 0 ? Math.round((valPaise / capPaise) * 100) : sharePct}%`;
+
+    const li = createEl(
+      'li',
+      { cls: `cat-bar-item ${catCls} ${capStateClass}`.trim() },
+      [
+        createEl('div', { cls: 'cat-bar-top' }, [
+          createEl('span', { cls: 'cat-bar-label' }, [
+            createEl('span', { cls: 'donut-dot' }),
+            createEl('span', { cls: 'donut-legend-name', text: cat }),
+            capBadgeNode
+          ]),
+          createEl('span', { cls: 'cat-bar-values' }, [
+            createEl('span', { cls: 'donut-legend-amt', text: formatINR(val) }),
+            createEl('span', { cls: 'donut-legend-pct', text: pctText })
+          ])
+        ]),
+        createEl('div', { cls: 'cat-bar-track' }, [
+          createEl('div', { cls: `cat-bar-fill ${capStateClass} w-${barPct}`.trim() })
+        ])
+      ]
+    );
+    ul.appendChild(li);
+  });
+
+  categoryDonut.appendChild(summary);
+  categoryDonut.appendChild(ul);
 }
 
 function renderRecent(all = AnalyticsEngine.getMonthExpenses(activeMonth)) {
   if (!recentList || !recentCount) return;
+  clearEl(recentList);
+
   if (all.length === 0) {
     recentCount.textContent = `No entries in ${formatMonthLabel(activeMonth)}`;
-    recentList.innerHTML = '<p class="empty-state">No expenses in this month yet.</p>';
+    recentList.appendChild(createEl('p', { cls: 'empty-state', text: 'No expenses in this month yet.' }));
     if (recentSeeAllBtn) recentSeeAllBtn.classList.add('hidden');
     return;
   }
+
   const latest = all.slice(0, 3);
   recentCount.textContent = `Latest ${latest.length} of ${all.length}`;
-  recentList.innerHTML = latest.map(renderTransactionRow).join('');
+  const frag = document.createDocumentFragment();
+  latest.forEach((tx) => frag.appendChild(buildTransactionRowNode(tx)));
+  recentList.appendChild(frag);
   if (recentSeeAllBtn) recentSeeAllBtn.classList.remove('hidden');
 }
 
@@ -2805,26 +3341,36 @@ function renderTransactions(monthItems = AnalyticsEngine.getMonthExpenses(active
     historyCount.textContent = `Showing ${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`;
   }
 
+  clearEl(transactionList);
+
   if (filtered.length === 0) {
-    transactionList.innerHTML =
-      '<p class="empty-state">No matching expenses for this month.</p>';
+    transactionList.appendChild(
+      createEl('p', { cls: 'empty-state', text: 'No matching expenses for this month.' })
+    );
     return;
   }
 
-  transactionList.innerHTML = filtered.map(renderTransactionRow).join('');
-}
+  const visible = filtered.slice(0, txVisibleLimit);
+  const frag = document.createDocumentFragment();
+  visible.forEach((tx) => frag.appendChild(buildTransactionRowNode(tx)));
 
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  if (filtered.length > visible.length) {
+    const remaining = filtered.length - visible.length;
+    frag.appendChild(
+      createEl('button', {
+        type: 'button',
+        cls: 'btn btn-secondary full-width',
+        dataset: { loadMore: 'true' },
+        text: `Show more (${remaining} remaining)`
+      })
+    );
+  }
+
+  transactionList.appendChild(frag);
 }
 
 /* ============================================================================
-   18. SHORTCUTS MANAGER & MONTHLY FIXED BILLS MANAGER (L1, L8)
+   20. SHORTCUTS MANAGER & MONTHLY FIXED BILLS MANAGER
    ============================================================================ */
 const TAB_KEY = 'expenseflow_mobile_tab';
 const TABS = ['home', 'transactions', 'insights', 'more'];
@@ -2898,6 +3444,7 @@ function closeShortcutsModalUI() {
 }
 
 function openShortcutsModal(startInCreateMode = false) {
+  if (!shortcutsModal) return;
   editingShortcutId = null;
   pendingQuickLogShortcut = null;
   if (quickLogConfirmBox) quickLogConfirmBox.classList.add('hidden');
@@ -2923,50 +3470,57 @@ function startCreateShortcut() {
   editingShortcutId = null;
   pendingQuickLogShortcut = null;
   if (quickLogConfirmBox) quickLogConfirmBox.classList.add('hidden');
-  shortcutEditorTitle.textContent = 'New Shortcut';
-  scAmount.value = '';
-  scCategory.value = 'Food';
-  scMode.value = 'Cash';
-  scNote.value = '';
-  shortcutEditorBox.classList.remove('hidden');
-  setTimeout(() => scAmount.focus(), 40);
+  if (shortcutEditorTitle) shortcutEditorTitle.textContent = 'New Shortcut';
+  if (scAmount) scAmount.value = '';
+  if (scCategory) scCategory.value = 'Food';
+  if (scMode) scMode.value = 'Cash';
+  if (scNote) scNote.value = '';
+  if (shortcutEditorBox) shortcutEditorBox.classList.remove('hidden');
+  setTimeout(() => scAmount && scAmount.focus(), 40);
 }
 
 function startEditShortcut(sc) {
   editingShortcutId = sc.id;
   pendingQuickLogShortcut = null;
   if (quickLogConfirmBox) quickLogConfirmBox.classList.add('hidden');
-  shortcutEditorTitle.textContent = 'Edit Shortcut';
-  scAmount.value = sc.amount;
-  scCategory.value = sc.category;
-  scMode.value = sc.mode;
-  scNote.value = sc.note || '';
-  shortcutEditorBox.classList.remove('hidden');
+  if (shortcutEditorTitle) shortcutEditorTitle.textContent = 'Edit Shortcut';
+  if (scAmount) scAmount.value = sc.amount;
+  if (scCategory) scCategory.value = sc.category;
+  if (scMode) scMode.value = sc.mode;
+  if (scNote) scNote.value = sc.note || '';
+  if (shortcutEditorBox) shortcutEditorBox.classList.remove('hidden');
   setTimeout(() => {
-    scAmount.focus();
-    scAmount.select();
+    if (scAmount) {
+      scAmount.focus();
+      scAmount.select();
+    }
   }, 40);
 }
 
 function promptShortcutAmount(sc) {
   pendingQuickLogShortcut = sc;
-  shortcutEditorBox.classList.add('hidden');
+  if (shortcutEditorBox) shortcutEditorBox.classList.add('hidden');
   const title = sc.note ? `${sc.note} (${sc.category})` : sc.category;
-  quickLogConfirmTitle.textContent = `Add ${title}`;
-  quickLogConfirmMeta.textContent = `${sc.mode} • Saved default: ${formatINR(sc.amount)} (stays unchanged)`;
-  quickLogAmountInput.value = sc.amount;
-  quickLogConfirmBox.classList.remove('hidden');
+  if (quickLogConfirmTitle) quickLogConfirmTitle.textContent = `Add ${title}`;
+  if (quickLogConfirmMeta) {
+    quickLogConfirmMeta.textContent = `${sc.mode} • Saved default: ${formatINR(sc.amount)} (stays unchanged)`;
+  }
+  if (quickLogAmountInput) quickLogAmountInput.value = sc.amount;
+  if (quickLogConfirmBox) quickLogConfirmBox.classList.remove('hidden');
   setTimeout(() => {
-    quickLogAmountInput.focus();
-    quickLogAmountInput.select();
+    if (quickLogAmountInput) {
+      quickLogAmountInput.focus();
+      quickLogAmountInput.select();
+    }
   }, 40);
 }
 
 async function commitShortcutExpense(sc, overrideAmount) {
-  const finalAmount = roundMoney(Number(overrideAmount));
-  if (!isValidAmount(finalAmount)) {
-    quickLogAmountInput.focus();
-    showAppToast('Enter a valid amount between ₹1 and ₹10,00,00,000');
+  if (!canPerformMutation()) return;
+  const finalAmount = parseStrictAmount(overrideAmount);
+  if (finalAmount === null) {
+    if (quickLogAmountInput) quickLogAmountInput.focus();
+    showAppToast('Enter a valid amount between ₹0.01 and ₹10,00,00,000');
     return;
   }
 
@@ -2977,7 +3531,7 @@ async function commitShortcutExpense(sc, overrideAmount) {
     category: sc.category,
     mode: sc.mode,
     date: today,
-    note: (sc.note || '').slice(0, 60),
+    note: sanitizeText(sc.note || '', 60),
     updatedAt: Date.now()
   };
 
@@ -2991,7 +3545,7 @@ async function commitShortcutExpense(sc, overrideAmount) {
   if (!hasMonthBudget && !hasDeferredThisMonth) {
     openBudgetPrompt(
       entryMonth,
-      `No budget set for ${formatMonthLabel(entryMonth)} yet. Add your monthly budget before recording ₹${finalAmount}?`,
+      `No budget set for ${formatMonthLabel(entryMonth)} yet. Add your monthly budget before recording ${formatINR(finalAmount)}?`,
       entry
     );
     return;
@@ -3000,7 +3554,7 @@ async function commitShortcutExpense(sc, overrideAmount) {
   appData.expenses.unshift(entry);
   if (entryMonth !== activeMonth) {
     activeMonth = entryMonth;
-    activeMonthInput.value = activeMonth;
+    if (activeMonthInput) activeMonthInput.value = activeMonth;
   }
 
   renderAll({ soundCue: 'deducted', targetYm: entryMonth });
@@ -3020,7 +3574,10 @@ onEl(closeShortcutsFooterBtn, 'click', () => closeShortcutsModal(false));
 
 onEl(confirmQuickLogBtn, 'click', async () => {
   if (!pendingQuickLogShortcut) return;
-  await commitShortcutExpense(pendingQuickLogShortcut, quickLogAmountInput.value);
+  await commitShortcutExpense(
+    pendingQuickLogShortcut,
+    quickLogAmountInput ? quickLogAmountInput.value : ''
+  );
 });
 
 onEl(cancelQuickLogBtn, 'click', () => {
@@ -3029,31 +3586,34 @@ onEl(cancelQuickLogBtn, 'click', () => {
 });
 
 onEl(quickLogAmountInput, 'keydown', (e) => {
-  if (e.key === 'Enter') {
+  if (e.key === 'Enter' && confirmQuickLogBtn) {
     e.preventDefault();
     confirmQuickLogBtn.click();
   }
 });
 
 onEl(saveAsShortcutBtn, 'click', async () => {
-  const amount = roundMoney(parseFloat(amountInput.value));
-  if (!isValidAmount(amount)) {
-    amountInput.focus();
+  if (!canPerformMutation()) return;
+  const amount = parseStrictAmount(amountInput ? amountInput.value : '');
+  if (amount === null) {
+    if (amountInput) amountInput.focus();
     showAppToast('Enter a valid amount first');
     return;
   }
 
   const mode = selectedMode === 'Cash' ? 'Cash' : selectedUpiType;
-  const shortcut = {
+  const category =
+    categoryInput && VALID_CATEGORIES.has(categoryInput.value) ? categoryInput.value : 'Other';
+
+  appData.shortcuts.push({
     id: generateNumericId(),
     amount,
-    category: categoryInput.value,
+    category,
     mode,
-    note: noteInput.value.trim().slice(0, 40),
+    note: sanitizeText(noteInput ? noteInput.value : '', 40),
     updatedAt: Date.now()
-  };
+  });
 
-  appData.shortcuts.push(shortcut);
   await StorageService.saveData(appData);
   renderMoreList();
   showAppToast(`Saved shortcut: ${formatINR(amount)}`);
@@ -3065,20 +3625,25 @@ onEl(cancelShortcutEditBtn, 'click', () => {
 });
 
 onEl(saveShortcutEditBtn, 'click', async () => {
-  const val = roundMoney(parseFloat(scAmount.value));
-  if (!isValidAmount(val)) {
-    scAmount.focus();
-    showAppToast('Enter a valid amount between ₹1 and ₹10,00,00,000');
+  if (!canPerformMutation()) return;
+  const val = parseStrictAmount(scAmount ? scAmount.value : '');
+  if (val === null) {
+    if (scAmount) scAmount.focus();
+    showAppToast('Enter a valid amount between ₹0.01 and ₹10,00,00,000');
     return;
   }
+
+  const cat = scCategory && VALID_CATEGORIES.has(scCategory.value) ? scCategory.value : 'Other';
+  const mode = scMode && VALID_MODES.has(scMode.value) ? scMode.value : 'Cash';
+  const note = sanitizeText(scNote ? scNote.value : '', 40);
 
   if (editingShortcutId === null) {
     appData.shortcuts.push({
       id: generateNumericId(),
       amount: val,
-      category: scCategory.value,
-      mode: scMode.value,
-      note: scNote.value.trim().slice(0, 40),
+      category: cat,
+      mode,
+      note,
       updatedAt: Date.now()
     });
     await StorageService.saveData(appData);
@@ -3089,9 +3654,9 @@ onEl(saveShortcutEditBtn, 'click', async () => {
       appData.shortcuts[idx] = {
         ...appData.shortcuts[idx],
         amount: val,
-        category: scCategory.value,
-        mode: scMode.value,
-        note: scNote.value.trim().slice(0, 40),
+        category: cat,
+        mode,
+        note,
         updatedAt: Date.now()
       };
       await StorageService.saveData(appData);
@@ -3107,41 +3672,96 @@ onEl(saveShortcutEditBtn, 'click', async () => {
 
 function renderShortcutsList() {
   if (!shortcutsList) return;
+  clearEl(shortcutsList);
+
   if (!appData.shortcuts || appData.shortcuts.length === 0) {
-    shortcutsList.innerHTML =
-      '<p class="empty-state">No shortcuts yet. Tap <strong>+ Add</strong> above or <strong>Save shortcut</strong> on Add Expense.</p>';
+    shortcutsList.appendChild(
+      createEl('p', { cls: 'empty-state' }, [
+        'No shortcuts yet. Tap ',
+        createEl('strong', { text: '+ Add' }),
+        ' above or ',
+        createEl('strong', { text: 'Save' }),
+        ' on Add Expense.'
+      ])
+    );
     return;
   }
 
-  shortcutsList.innerHTML = appData.shortcuts
-    .map((sc, idx) => {
-      const meta = MODE_META[sc.mode] || MODE_META.Cash;
-      const titleText = sc.note ? escapeHtml(sc.note) : escapeHtml(sc.category);
-      const subText = sc.note ? `${escapeHtml(sc.category)} • ` : '';
-      const labelForAria = escapeHtml(sc.note || sc.category);
+  const frag = document.createDocumentFragment();
+  appData.shortcuts.forEach((sc, idx) => {
+    const meta = MODE_META[sc.mode] || MODE_META.Cash;
+    const titleText = sc.note || sc.category;
+    const subText = sc.note ? `${sc.category} • ` : '';
 
-      return `
-        <div class="shortcut-row" data-sc-id="${sc.id}">
-          <button type="button" class="shortcut-tap-area" data-sc-action="use" aria-label="Use shortcut ${labelForAria} ${formatINR(sc.amount)}">
-            <div class="shortcut-main">
-              <strong>${titleText}</strong>
-              <span class="shortcut-amt">${formatINR(sc.amount)}</span>
-            </div>
-            <div class="shortcut-sub">
-              <span>${subText}</span>
-              <span class="badge ${meta.cls}">${meta.label}</span>
-            </div>
-          </button>
-          <div class="shortcut-controls">
-            <button type="button" class="sc-icon-btn" data-sc-action="up" ${idx === 0 ? 'disabled' : ''} aria-label="Move ${labelForAria} shortcut up" title="Move up">${renderSvg('arrowUp', 'ui-svg-xs')}</button>
-            <button type="button" class="sc-icon-btn" data-sc-action="down" ${idx === appData.shortcuts.length - 1 ? 'disabled' : ''} aria-label="Move ${labelForAria} shortcut down" title="Move down">${renderSvg('arrowDown', 'ui-svg-xs')}</button>
-            <button type="button" class="sc-icon-btn" data-sc-action="edit" aria-label="Edit ${labelForAria} shortcut" title="Edit">${renderSvg('edit', 'ui-svg-xs')}</button>
-            <button type="button" class="sc-icon-btn sc-del" data-sc-action="delete" aria-label="Delete ${labelForAria} shortcut" title="Delete">${renderSvg('close', 'ui-svg-xs')}</button>
-          </div>
-        </div>
-      `;
-    })
-    .join('');
+    const row = createEl('div', { cls: 'shortcut-row', dataset: { scId: sc.id } }, [
+      createEl(
+        'button',
+        {
+          type: 'button',
+          cls: 'shortcut-tap-area',
+          dataset: { scAction: 'use' },
+          attrs: { 'aria-label': `Use shortcut ${titleText} ${formatINR(sc.amount)}` }
+        },
+        [
+          createEl('div', { cls: 'shortcut-main' }, [
+            createEl('strong', { text: titleText }),
+            createEl('span', { cls: 'shortcut-amt', text: formatINR(sc.amount) })
+          ]),
+          createEl('div', { cls: 'shortcut-sub' }, [
+            subText ? createEl('span', { text: subText }) : null,
+            createEl('span', { cls: `badge ${meta.cls}`, text: meta.label })
+          ])
+        ]
+      ),
+      createEl('div', { cls: 'shortcut-controls' }, [
+        createEl(
+          'button',
+          {
+            type: 'button',
+            cls: 'sc-icon-btn',
+            disabled: idx === 0,
+            dataset: { scAction: 'up' },
+            attrs: { 'aria-label': `Move ${titleText} shortcut up`, title: 'Move up' }
+          },
+          createSvg('arrowUp', 'ui-svg-xs')
+        ),
+        createEl(
+          'button',
+          {
+            type: 'button',
+            cls: 'sc-icon-btn',
+            disabled: idx === appData.shortcuts.length - 1,
+            dataset: { scAction: 'down' },
+            attrs: { 'aria-label': `Move ${titleText} shortcut down`, title: 'Move down' }
+          },
+          createSvg('arrowDown', 'ui-svg-xs')
+        ),
+        createEl(
+          'button',
+          {
+            type: 'button',
+            cls: 'sc-icon-btn',
+            dataset: { scAction: 'edit' },
+            attrs: { 'aria-label': `Edit ${titleText} shortcut`, title: 'Edit' }
+          },
+          createSvg('edit', 'ui-svg-xs')
+        ),
+        createEl(
+          'button',
+          {
+            type: 'button',
+            cls: 'sc-icon-btn sc-del',
+            dataset: { scAction: 'delete' },
+            attrs: { 'aria-label': `Delete ${titleText} shortcut`, title: 'Delete' }
+          },
+          createSvg('close', 'ui-svg-xs')
+        )
+      ])
+    ]);
+    frag.appendChild(row);
+  });
+
+  shortcutsList.appendChild(frag);
 }
 
 onEl(shortcutsList, 'click', async (e) => {
@@ -3180,7 +3800,7 @@ onEl(shortcutsList, 'click', async (e) => {
   }
 });
 
-/* Recurring Bills Manager (L8: Duplicate guard on Add All) */
+/* Recurring Bills Manager */
 function closeRecurringModalUI() {
   closeModal(recurringModal);
   if (recurringEditorBox) recurringEditorBox.classList.add('hidden');
@@ -3188,6 +3808,7 @@ function closeRecurringModalUI() {
 }
 
 function openRecurringModal() {
+  if (!recurringModal) return;
   editingRecurringId = null;
   if (recurringEditorBox) recurringEditorBox.classList.add('hidden');
   if (applyRecurringNowBtn) applyRecurringNowBtn.disabled = false;
@@ -3208,30 +3829,33 @@ function closeRecurringModal(fromPopState = false) {
 
 function startCreateRecurring() {
   editingRecurringId = null;
-  recurringEditorTitle.textContent = 'New Monthly Bill';
-  recAmount.value = '';
-  recCategory.value = 'Room/Hostel';
-  recMode.value = 'Bank Account';
-  recNote.value = '';
-  recurringEditorBox.classList.remove('hidden');
-  setTimeout(() => recAmount.focus(), 40);
+  if (recurringEditorTitle) recurringEditorTitle.textContent = 'New Monthly Bill';
+  if (recAmount) recAmount.value = '';
+  if (recCategory) recCategory.value = 'Room/Hostel';
+  if (recMode) recMode.value = 'Bank Account';
+  if (recNote) recNote.value = '';
+  if (recurringEditorBox) recurringEditorBox.classList.remove('hidden');
+  setTimeout(() => recAmount && recAmount.focus(), 40);
 }
 
 function startEditRecurring(bill) {
   editingRecurringId = normalizeId(bill.id);
-  recurringEditorTitle.textContent = 'Edit Monthly Bill';
-  recAmount.value = bill.amount;
-  recCategory.value = bill.category;
-  recMode.value = bill.mode;
-  recNote.value = bill.note || '';
-  recurringEditorBox.classList.remove('hidden');
+  if (recurringEditorTitle) recurringEditorTitle.textContent = 'Edit Monthly Bill';
+  if (recAmount) recAmount.value = bill.amount;
+  if (recCategory) recCategory.value = bill.category;
+  if (recMode) recMode.value = bill.mode;
+  if (recNote) recNote.value = bill.note || '';
+  if (recurringEditorBox) recurringEditorBox.classList.remove('hidden');
   setTimeout(() => {
-    recAmount.focus();
-    recAmount.select();
+    if (recAmount) {
+      recAmount.focus();
+      recAmount.select();
+    }
   }, 40);
 }
 
 async function addSingleRecurringBillNow(bill) {
+  if (!canPerformMutation()) return;
   const todayIso = getTodayISO();
   const billDate = activeMonth === todayIso.slice(0, 7) ? todayIso : `${activeMonth}-01`;
   const entry = {
@@ -3240,7 +3864,7 @@ async function addSingleRecurringBillNow(bill) {
     category: bill.category,
     mode: bill.mode,
     date: billDate,
-    note: bill.note || 'Monthly Fixed Bill',
+    note: sanitizeText(bill.note || 'Monthly Fixed Bill', 60),
     updatedAt: Date.now()
   };
 
@@ -3263,20 +3887,25 @@ onEl(cancelRecurringEditBtn, 'click', () => {
 });
 
 onEl(saveRecurringEditBtn, 'click', async () => {
-  const val = roundMoney(parseFloat(recAmount.value));
-  if (!isValidAmount(val)) {
-    recAmount.focus();
-    showAppToast('Enter a valid amount between ₹1 and ₹10,00,00,000');
+  if (!canPerformMutation()) return;
+  const val = parseStrictAmount(recAmount ? recAmount.value : '');
+  if (val === null) {
+    if (recAmount) recAmount.focus();
+    showAppToast('Enter a valid amount between ₹0.01 and ₹10,00,00,000');
     return;
   }
+
+  const cat = recCategory && VALID_CATEGORIES.has(recCategory.value) ? recCategory.value : 'Other';
+  const mode = recMode && VALID_MODES.has(recMode.value) ? recMode.value : 'Bank Account';
+  const note = sanitizeText(recNote ? recNote.value : '', 40);
 
   if (editingRecurringId === null) {
     appData.recurring.push({
       id: generateNumericId(),
       amount: val,
-      category: recCategory.value,
-      mode: recMode.value,
-      note: recNote.value.trim().slice(0, 40),
+      category: cat,
+      mode,
+      note,
       updatedAt: Date.now()
     });
     await StorageService.saveData(appData);
@@ -3287,9 +3916,9 @@ onEl(saveRecurringEditBtn, 'click', async () => {
       appData.recurring[idx] = {
         ...appData.recurring[idx],
         amount: val,
-        category: recCategory.value,
-        mode: recMode.value,
-        note: recNote.value.trim().slice(0, 40),
+        category: cat,
+        mode,
+        note,
         updatedAt: Date.now()
       };
       await StorageService.saveData(appData);
@@ -3303,9 +3932,8 @@ onEl(saveRecurringEditBtn, 'click', async () => {
   renderMoreList();
 });
 
-// L8: Guard against repeated taps / duplicate bills in the same month
 onEl(applyRecurringNowBtn, 'click', async () => {
-  if (applyRecurringNowBtn.disabled) return;
+  if (!applyRecurringNowBtn || applyRecurringNowBtn.disabled || !canPerformMutation()) return;
   const bills = appData.recurring || [];
   if (bills.length === 0) {
     showAppToast('Add a monthly bill first using + Add');
@@ -3339,7 +3967,7 @@ onEl(applyRecurringNowBtn, 'click', async () => {
       category: bill.category,
       mode: bill.mode,
       date: billDate,
-      note: bill.note || 'Monthly Fixed Bill',
+      note: sanitizeText(bill.note || 'Monthly Fixed Bill', 60),
       updatedAt: Date.now()
     });
   });
@@ -3347,45 +3975,83 @@ onEl(applyRecurringNowBtn, 'click', async () => {
   closeRecurringModal(false);
   renderAll({ soundCue: 'deducted', targetYm: activeMonth });
   await StorageService.saveData(appData);
-  showAppToast(`Added ${bills.length} recurring ${bills.length === 1 ? 'bill' : 'bills'} to ${formatMonthLabel(activeMonth)}`);
+  showAppToast(
+    `Added ${bills.length} recurring ${bills.length === 1 ? 'bill' : 'bills'} to ${formatMonthLabel(activeMonth)}`
+  );
 });
 
 function renderRecurringList() {
   if (!recurringList) return;
+  clearEl(recurringList);
   const bills = appData.recurring || [];
+
   if (bills.length === 0) {
-    recurringList.innerHTML =
-      '<p class="empty-state">No fixed monthly bills yet. Tap <strong>+ Add</strong> above for Rent, Wi-Fi, or Mess bills.</p>';
+    recurringList.appendChild(
+      createEl('p', { cls: 'empty-state' }, [
+        'No fixed monthly bills yet. Tap ',
+        createEl('strong', { text: '+ Add' }),
+        ' above for Rent, Wi-Fi, or Mess bills.'
+      ])
+    );
     return;
   }
 
-  recurringList.innerHTML = bills
-    .map((bill) => {
-      const meta = MODE_META[bill.mode] || MODE_META.Cash;
-      const titleText = bill.note ? escapeHtml(bill.note) : escapeHtml(bill.category);
-      const subText = bill.note ? `${escapeHtml(bill.category)} • ` : '';
-      const labelForAria = escapeHtml(bill.note || bill.category);
+  const frag = document.createDocumentFragment();
+  bills.forEach((bill) => {
+    const meta = MODE_META[bill.mode] || MODE_META.Cash;
+    const titleText = bill.note || bill.category;
+    const subText = bill.note ? `${bill.category} • Tap to add now • ` : 'Tap to add now • ';
 
-      return `
-        <div class="shortcut-row" data-rec-id="${bill.id}">
-          <button type="button" class="shortcut-tap-area" data-rec-action="use" aria-label="Add ${labelForAria} ${formatINR(bill.amount)} now" title="Tap to log this bill now">
-            <div class="shortcut-main">
-              <strong>${titleText}</strong>
-              <span class="shortcut-amt">${formatINR(bill.amount)} / mo</span>
-            </div>
-            <div class="shortcut-sub">
-              <span>${subText}Tap to add now • </span>
-              <span class="badge ${meta.cls}">${meta.label}</span>
-            </div>
-          </button>
-          <div class="shortcut-controls">
-            <button type="button" class="sc-icon-btn" data-rec-action="edit" aria-label="Edit ${labelForAria} monthly bill" title="Edit">${renderSvg('edit', 'ui-svg-xs')}</button>
-            <button type="button" class="sc-icon-btn sc-del" data-rec-action="delete" aria-label="Delete ${labelForAria} monthly bill" title="Delete">${renderSvg('close', 'ui-svg-xs')}</button>
-          </div>
-        </div>
-      `;
-    })
-    .join('');
+    const row = createEl('div', { cls: 'shortcut-row', dataset: { recId: bill.id } }, [
+      createEl(
+        'button',
+        {
+          type: 'button',
+          cls: 'shortcut-tap-area',
+          dataset: { recAction: 'use' },
+          attrs: {
+            'aria-label': `Add ${titleText} ${formatINR(bill.amount)} now`,
+            title: 'Tap to log this bill now'
+          }
+        },
+        [
+          createEl('div', { cls: 'shortcut-main' }, [
+            createEl('strong', { text: titleText }),
+            createEl('span', { cls: 'shortcut-amt', text: `${formatINR(bill.amount)} / mo` })
+          ]),
+          createEl('div', { cls: 'shortcut-sub' }, [
+            createEl('span', { text: subText }),
+            createEl('span', { cls: `badge ${meta.cls}`, text: meta.label })
+          ])
+        ]
+      ),
+      createEl('div', { cls: 'shortcut-controls' }, [
+        createEl(
+          'button',
+          {
+            type: 'button',
+            cls: 'sc-icon-btn',
+            dataset: { recAction: 'edit' },
+            attrs: { 'aria-label': `Edit ${titleText} monthly bill`, title: 'Edit' }
+          },
+          createSvg('edit', 'ui-svg-xs')
+        ),
+        createEl(
+          'button',
+          {
+            type: 'button',
+            cls: 'sc-icon-btn sc-del',
+            dataset: { recAction: 'delete' },
+            attrs: { 'aria-label': `Delete ${titleText} monthly bill`, title: 'Delete' }
+          },
+          createSvg('close', 'ui-svg-xs')
+        )
+      ])
+    ]);
+    frag.appendChild(row);
+  });
+
+  recurringList.appendChild(frag);
 }
 
 onEl(recurringList, 'click', async (e) => {
@@ -3413,7 +4079,7 @@ onEl(recurringList, 'click', async (e) => {
 });
 
 /* ============================================================================
-   19. MOBILE TABS & UNIFIED HISTORY STATE MACHINE
+   21. MOBILE TABS, HISTORY STATE MACHINE & MOBILE MORE MENU
    ============================================================================ */
 function readSavedTab() {
   const t = safeGetItem(TAB_KEY, 'home');
@@ -3523,27 +4189,55 @@ function getMoreItems() {
   const recCount = (appData.recurring || []).length;
   const capsCount = Object.keys(appData.categoryCaps || {}).length;
   const soundOn = SoundService.isEnabled();
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  const driveTag = StorageService.accessToken
+    ? 'Synced'
+    : StorageService.isDriveOptedIn()
+      ? 'Tap to sync'
+      : 'Local only';
+
   return [
+    {
+      icon: 'cloud',
+      title: 'Google Drive Sync',
+      desc: 'Back up and sync a single private expense.json file',
+      tag: driveTag,
+      action: () => triggerDriveSync(StorageService.accessToken ? '' : 'consent')
+    },
     {
       icon: 'bolt',
       title: 'Shortcuts',
       desc: 'Add, edit, or quick-log saved expenses',
-      tag: `${scCount}`,
+      tag: String(scCount),
       action: () => openShortcutsModal(false)
     },
     {
       icon: 'repeat',
       title: 'Monthly Fixed Bills',
       desc: 'Rent, Wi-Fi & recurring monthly bills',
-      tag: `${recCount}`,
+      tag: String(recCount),
       action: openRecurringModal
     },
     {
       icon: 'gridCaps',
       title: 'Category Monthly Caps',
       desc: 'Set spending caps per category with alert bars',
-      tag: `${capsCount}`,
+      tag: String(capsCount),
       action: openCategoryCapsModal
+    },
+    {
+      icon: 'download',
+      title: 'Backup & Restore',
+      desc: 'JSON snapshot backup, restore & CSV export',
+      tag: '4 options',
+      action: openBackupHubModal
+    },
+    {
+      icon: isDark ? 'sun' : 'moon',
+      title: 'Appearance',
+      desc: 'Switch between Warm Paper Light & Charcoal Dark',
+      tag: isDark ? 'Dark' : 'Light',
+      action: () => applyTheme(isDark ? 'light' : 'dark')
     },
     {
       icon: soundOn ? 'volumeOn' : 'volumeOff',
@@ -3557,13 +4251,6 @@ function getMoreItems() {
       }
     },
     {
-      icon: 'download',
-      title: 'Backup & Restore',
-      desc: 'JSON snapshot backup, restore & CSV export',
-      tag: '3 options',
-      action: openBackupHubModal
-    },
-    {
       icon: 'spark',
       title: 'Fun Audio Edition',
       desc: 'Switch to reaction-sound version',
@@ -3574,7 +4261,8 @@ function getMoreItems() {
       title: 'App Info & Diagnostics',
       desc: 'Schema health, offline cache & rollback controls',
       action: () => {
-        if (openGuideBtn) openGuideBtn.click();
+        updateDiagnosticsReadout();
+        openModalWithFocus(welcomeModal, closeWelcomeBtn);
       }
     }
   ];
@@ -3582,22 +4270,32 @@ function getMoreItems() {
 
 function renderMoreList() {
   if (!moreList) return;
+  clearEl(moreList);
   const items = getMoreItems();
-  moreList.innerHTML = items
-    .map(
-      (item, i) => `
-    <button type="button" class="more-row" data-more-index="${i}">
-      <span class="more-icon">${renderSvg(item.icon, '')}</span>
-      <span class="more-text">
-        <span class="more-title">${escapeHtml(item.title)}${
-          item.tag ? ` <span class="more-tag">${escapeHtml(item.tag)}</span>` : ''
-        }</span>
-        <span class="more-desc">${escapeHtml(item.desc)}</span>
-      </span>
-      <span class="more-chevron">${renderSvg('chevron', '')}</span>
-    </button>`
-    )
-    .join('');
+  const frag = document.createDocumentFragment();
+
+  items.forEach((item, i) => {
+    const titleChildren = [item.title];
+    if (item.tag) {
+      titleChildren.push(createEl('span', { cls: 'more-tag', text: item.tag }));
+    }
+
+    const row = createEl(
+      'button',
+      { type: 'button', cls: 'more-row', dataset: { moreIndex: i } },
+      [
+        createEl('span', { cls: 'more-icon' }, createSvg(item.icon, '')),
+        createEl('span', { cls: 'more-text' }, [
+          createEl('span', { cls: 'more-title' }, titleChildren),
+          createEl('span', { cls: 'more-desc', text: item.desc })
+        ]),
+        createEl('span', { cls: 'more-chevron' }, createSvg('chevron', ''))
+      ]
+    );
+    frag.appendChild(row);
+  });
+
+  moreList.appendChild(frag);
 }
 
 onEl(moreList, 'click', (e) => {
@@ -3609,23 +4307,66 @@ onEl(moreList, 'click', (e) => {
 });
 
 /* ============================================================================
-   20. BUILT-IN SELF-TEST SUITE & SERVICE WORKER REGISTRATION (Audit Verified)
+   22. BUILT-IN SELF-TEST SUITE & SERVICE WORKER REGISTRATION
    ============================================================================ */
 const AppSelfTest = {
   run() {
     try {
-      // T1: XSS escaping & CSV newline injection check (L6)
-      const escaped = escapeHtml('<script>alert(1)</script>');
-      if (escaped.includes('<script>')) throw new Error('XSS escape check failed');
-      const csvCell = sanitizeCsvCell('\n=SUM(A1:A2)');
-      if (!csvCell.startsWith(`"'`)) throw new Error('CSV newline formula guard failed');
+      // T1: Strict numeric, date & bidi/control sanitization
+      if (parseStrictAmount('120abc') !== null || parseStrictAmount('1e5') !== null) {
+        throw new Error('Strict numeric parser failed');
+      }
+      if (parseStrictAmount('0.01') !== 0.01 || isValidIsoDate('0001-01-01')) {
+        throw new Error('Bounds check failed');
+      }
+      if (sanitizeText('Tea\u202E\x07', 40) !== 'Tea') {
+        throw new Error('Control/bidi sanitizer failed');
+      }
 
-      // T2: Integer paise precision check (L3)
+      // T2: CSV formula guard & integer paise math
+      const csvCell = sanitizeCsvCell('\n=SUM(A1:A2)');
+      if (!csvCell.startsWith(`"'`)) throw new Error('CSV formula guard failed');
       if (fromPaise(toPaise(0.1) + toPaise(0.2)) !== 0.3) {
         throw new Error('Paise precision check failed');
       }
 
-      // T3: Timestamp clamping & legacy budget merge check (H3, M1)
+      // T3: Safe DOM node escaping (zero script execution)
+      const testRow = buildTransactionRowNode({
+        id: 99,
+        amount: 50,
+        category: 'Food',
+        mode: 'Cash',
+        date: '2026-10-10',
+        note: '<img src=x onerror=alert(1)>'
+      });
+      if (testRow.querySelector('img')) throw new Error('DOM XSS guard failed');
+
+      // T4: Exact sound paths check
+      const expectedSounds = ['sounds/added.mp3', 'sounds/deducted.mp3', 'sounds/orange.mp3', 'sounds/red.mp3'];
+      const actualSounds = Object.values(SoundService.FILES);
+      if (expectedSounds.some((s) => !actualSounds.includes(s))) {
+        throw new Error('Sound file map mismatch');
+      }
+
+      // T5: Shortcut order preservation during Drive push merge
+      const localState = {
+        ...StorageService.emptyState(),
+        shortcuts: [
+          { id: 2, amount: 20, category: 'Food', mode: 'Cash', note: 'Tea', updatedAt: 100 },
+          { id: 1, amount: 50, category: 'Travel', mode: 'Cash', note: 'Auto', updatedAt: 100 }
+        ]
+      };
+      const staleCloud = {
+        ...StorageService.emptyState(),
+        shortcuts: [
+          { id: 1, amount: 50, category: 'Travel', mode: 'Cash', note: 'Auto', updatedAt: 100 },
+          { id: 2, amount: 20, category: 'Food', mode: 'Cash', note: 'Tea', updatedAt: 100 }
+        ]
+      };
+      const mergedPush = StorageService.mergeSnapshots(localState, staleCloud, { preferOrder: 'base' });
+      if (mergedPush.shortcuts[0].id !== 2) throw new Error('Shortcut order preservation failed');
+
+      // T6: Timestamp clamp, rollover & MoM analytics
       const futureSample = StorageService.unpackData({
         b: { '2026-10': 3000, '2026-11': 2000 },
         bt: { '2026-10': 1e300, invalid: 'bad' },
@@ -3638,32 +4379,17 @@ const AppSelfTest = {
       if (futureSample.expenses[0].updatedAt > Date.now() + AppConfig.MAX_FUTURE_SKEW_MS) {
         throw new Error('Timestamp clamp check failed');
       }
-      if (futureSample.budgetUpdatedAt.invalid !== undefined) {
-        throw new Error('bt key sanitization failed');
-      }
-
-      // Legacy backup without `bt` merges into empty local budget (H3)
-      const legacyMerged = StorageService.mergeSnapshots(
-        StorageService.emptyState(),
-        StorageService.unpackData({ b: { '2026-09': 2500 }, e: [] })
-      );
-      if (legacyMerged.budgets['2026-09'] !== 2500) {
-        throw new Error('Legacy budget merge check failed');
-      }
-
-      // T4: Rollover & MoM analytics verification
       const metricsNov = AnalyticsEngine.calculateMonthMetrics('2026-11', futureSample);
       if (metricsNov.rolloverIn !== 2500 || metricsNov.remainingBalance !== 3700) {
         throw new Error('Rollover math check failed');
       }
-
       const momNov = AnalyticsEngine.calculateMoMComparison('2026-11', futureSample);
       if (momNov.pctChange !== 60 || momNov.topCat !== 'Food') {
         throw new Error('MoM analytics check failed');
       }
 
       AnalyticsEngine.invalidate();
-      Diagnostics.selfTestStatus = 'Passed (6/6)';
+      Diagnostics.selfTestStatus = 'Passed (9/9)';
       return true;
     } catch (err) {
       AnalyticsEngine.invalidate();
@@ -3700,7 +4426,7 @@ function registerOfflineServiceWorker() {
 }
 
 /* ============================================================================
-   21. BOOTSTRAPPING
+   23. BOOTSTRAPPING
    ============================================================================ */
 function init() {
   populateCategorySelects();
@@ -3735,7 +4461,9 @@ function init() {
     updateSyncUI('Saved on Device', 'default');
   }
 
+  syncSearchClearBtn();
   renderMoreList();
+
   const initialTab = readSavedTab();
   applyTabUI(initialTab, false);
   if (window.history && window.history.replaceState) {

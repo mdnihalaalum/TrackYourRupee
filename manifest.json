@@ -1,4 +1,5 @@
 {
+  "id": "./",
   "name": "TrackYourRupee - Personal Daily Ledger",
   "short_name": "TrackRupee",
   "description": "Offline-first personal daily expense and monthly allowance ledger.",
@@ -6,7 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f4f5f7",
+  "background_color": "#f6f5f2",
+  "theme_color": "#f6f5f2",
   "icons": [
     {
       "src": "./icons/icon-192.png",

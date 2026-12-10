@@ -3,13 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" id="metaThemeLight" media="(prefers-color-scheme: light)" content="#f4f5f7" />
-  <meta name="theme-color" id="metaThemeDark" media="(prefers-color-scheme: dark)" content="#0b0d11" />
+  <meta name="theme-color" id="metaThemeLight" media="(prefers-color-scheme: light)" content="#f6f5f2" />
+  <meta name="theme-color" id="metaThemeDark" media="(prefers-color-scheme: dark)" content="#111214" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src https://accounts.google.com; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src https://accounts.google.com; form-action 'self'; object-src 'none'; base-uri 'self';" />
   <title>TrackYourRupee • Personal Daily Ledger</title>
   <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23047857'/%3E%3Cstop offset='100%25' stop-color='%230f766e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='6' width='28' height='21' rx='6' fill='url(%23g)'/%3E%3Cpath d='M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2' fill='none' stroke='%23047857' stroke-width='2.2'/%3E%3Crect x='21' y='13' width='9' height='7' rx='2.5' fill='%23ffffff' fill-opacity='0.22'/%3E%3Ccircle cx='24.5' cy='16.5' r='1.3' fill='%23ffffff'/%3E%3Cpath d='M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -40,33 +42,28 @@
         <ul class="welcome-list">
           <li>
             <strong>1. Welcome &amp; About TrackYourRupee:</strong><br />
-            TrackYourRupee is a simple, fast personal expense tracker that helps you manage your monthly allowance, set spending caps per category, track daily spending across <strong>Cash</strong>, <strong>UPI Lite</strong>, and <strong>UPI Bank</strong>, and automatically carry forward unspent balances every month.
+            TrackYourRupee is a fast personal expense tracker for managing your monthly allowance, per-category caps, and daily spending across <strong>Cash</strong>, <strong>UPI Lite</strong>, and <strong>UPI Bank</strong> with automatic monthly rollover.
           </li>
           <li>
             <strong>2. How Your Data Is Saved &amp; Backed Up:</strong><br />
-            Everything you add is saved right on your device so the app works offline anytime. Use <strong>Backup &amp; Restore</strong> to save a full <code>.json</code> backup file (including budgets, caps, shortcuts, and bills) or export a <code>.csv</code> file for spreadsheets. If you connect <strong>Google Drive Backup</strong>, it only syncs one private <code>expense.json</code> file in your Drive.
+            Everything stays saved on your device for instant offline use. Export full <code>.json</code> backups (budgets, caps, shortcuts, recurring bills, entries) or spreadsheet-ready <code>.csv</code> files anytime. Connecting <strong>Google Drive Backup</strong> syncs only one private <code>expense.json</code> file.
           </li>
           <li>
             <strong>3. 100% Privacy &amp; Safety:</strong><br />
-            No backend database or analytics tracker collects your financial records—everything stays strictly on your device and your own Google Drive (only the Inter font is loaded from Google Fonts when online). <em>Tip: Export a JSON backup before clearing browser site data.</em>
+            No backend database or analytics tracker collects your financial records—data stays on your device and your own Google Drive. <em>Tip: Export a JSON backup before clearing browser site data.</em>
           </li>
           <li>
-            <strong>4. Coming in Future Updates:</strong><br />
-            * Support for bank statement linking may be added in future versions to make expense tracking even faster.<br />
-            * Smart budget planning and personalized guides to help you spend less will also be added.
-          </li>
-          <li>
-            <strong>5. Sound Feedback:</strong><br />
-            TrackYourRupee plays subtle audio cues when you add allowance, record expenses, or cross budget thresholds. Toggle sound right beside <strong>Start Tracking</strong> below (or anytime in the top bar / More tab).
+            <strong>4. Sound Feedback:</strong><br />
+            Subtle local audio cues play when adding allowance, logging expenses, or crossing budget thresholds. Toggle sound below or anytime in the top bar / More tab.
           </li>
           <li id="systemHealthPanel">
-            <strong>6. App Status &amp; Diagnostics:</strong><br />
+            <strong>5. App Status &amp; Diagnostics:</strong><br />
             <span class="muted-text" id="diagnosticReadout">Checking storage and offline status...</span>
           </li>
         </ul>
       </div>
       <div class="modal-footer modal-footer-row">
-        <button type="button" class="btn btn-secondary" id="rollbackRestoreBtn">Rollback Pre-Restore</button>
+        <button type="button" class="btn btn-secondary hidden" id="rollbackRestoreBtn">Rollback Pre-Restore</button>
         <button type="button" class="btn btn-secondary btn-icon-label" id="welcomeSoundToggleBtn" aria-pressed="true" title="Toggle Sound Effects">
           <svg class="ui-svg" id="welcomeSoundIcon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
           <span id="welcomeSoundText">Sound: On</span>
@@ -96,7 +93,7 @@
         </p>
         <div class="form-group">
           <label for="promptBudgetAmount">Monthly Budget Amount (₹)</label>
-          <input type="number" id="promptBudgetAmount" placeholder="e.g. 3000" min="1" max="100000000" step="1" />
+          <input type="number" id="promptBudgetAmount" placeholder="e.g. 3000" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="done" />
           <div class="prompt-quick-fill-row hidden" id="copyPrevBudgetRow">
             <button type="button" class="btn btn-secondary btn-sm full-width" id="copyPrevBudgetBtn">
               Use same as previous month
@@ -110,7 +107,7 @@
             <span class="muted-text" id="promptRecurringTotal">Total: ₹0</span>
           </div>
           <div id="promptRecurringChecklist" class="recurring-checklist"></div>
-          <button type="button" class="btn btn-outline-emerald full-width mt-8 hidden" id="applyRecurringOnlyBtn">
+          <button type="button" class="btn btn-outline-accent full-width mt-8 hidden" id="applyRecurringOnlyBtn">
             Add Checked Bills Only (Skip Budget)
           </button>
         </div>
@@ -118,7 +115,7 @@
         <div class="upi-sub-box mt-12 hidden" id="reminderDateBox">
           <div class="form-group">
             <label for="budgetReminderDate">When will you add your budget?</label>
-            <input type="date" id="budgetReminderDate" />
+            <input type="date" id="budgetReminderDate" min="2000-01-01" max="2099-12-31" />
           </div>
           <button type="button" class="btn btn-secondary full-width mt-8" id="confirmReminderBtn">
             Save Reminder Date
@@ -132,17 +129,17 @@
     </div>
   </div>
 
-  <!-- Edit Existing Transaction Modal (Feature 5) -->
+  <!-- Edit Existing Transaction Modal -->
   <div class="modal-backdrop hidden" id="editTxModal" role="dialog" aria-modal="true" aria-labelledby="editTxTitle">
     <div class="modal-card">
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
           </span>
           <div>
             <h2 id="editTxTitle">Edit Transaction</h2>
-            <p class="subtitle">Update entry details without losing history order</p>
+            <p class="subtitle">Update details without losing history order</p>
           </div>
         </div>
         <button type="button" class="icon-close-btn" id="closeEditTxBtn" aria-label="Close edit dialog">
@@ -154,7 +151,7 @@
           <div class="form-row">
             <div class="form-group">
               <label for="editTxAmount">Amount (₹)</label>
-              <input type="number" id="editTxAmount" min="1" max="100000000" step="0.01" required />
+              <input type="number" id="editTxAmount" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="next" required />
             </div>
             <div class="form-group">
               <label for="editTxCategory">Category</label>
@@ -172,12 +169,12 @@
             </div>
             <div class="form-group">
               <label for="editTxDate">Date</label>
-              <input type="date" id="editTxDate" required />
+              <input type="date" id="editTxDate" min="2000-01-01" max="2099-12-31" required />
             </div>
           </div>
           <div class="form-group">
             <label for="editTxNote">Note (Optional)</label>
-            <input type="text" id="editTxNote" maxlength="60" placeholder="e.g. Lunch / Bus ticket" />
+            <input type="text" id="editTxNote" maxlength="60" placeholder="e.g. Lunch / Bus ticket" enterkeyhint="done" />
           </div>
         </form>
       </div>
@@ -188,17 +185,17 @@
     </div>
   </div>
 
-  <!-- Per-Category Monthly Spending Caps Modal (Feature 4) -->
+  <!-- Per-Category Monthly Spending Caps Modal -->
   <div class="modal-backdrop hidden" id="categoryCapsModal" role="dialog" aria-modal="true" aria-labelledby="categoryCapsTitle">
     <div class="modal-card">
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
           </span>
           <div>
             <h2 id="categoryCapsTitle">Category Monthly Caps</h2>
-            <p class="subtitle">Set optional limits per category (leave blank or 0 for no cap)</p>
+            <p class="subtitle">Optional limits per category (blank for no cap)</p>
           </div>
         </div>
         <button type="button" class="icon-close-btn" id="closeCategoryCapsBtn" aria-label="Close category caps dialog">
@@ -221,7 +218,7 @@
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           </span>
           <div>
             <h2 id="shortcutsModalTitle">Quick Add Shortcuts</h2>
@@ -240,9 +237,9 @@
           <h4 id="quickLogConfirmTitle">Log Shortcut Expense</h4>
           <p class="muted-text prompt-msg-space" id="quickLogConfirmMeta">Adjust amount for this entry only (saved shortcut stays unchanged)</p>
           <div class="quick-log-confirm-row">
-            <input type="number" id="quickLogAmountInput" min="1" max="100000000" step="0.01" placeholder="Amount (₹)" aria-label="Shortcut expense amount" />
+            <input type="number" id="quickLogAmountInput" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="done" placeholder="Amount (₹)" aria-label="Shortcut expense amount" />
             <button type="button" class="btn btn-primary" id="confirmQuickLogBtn">Add Now</button>
-            <button type="button" class="btn btn-secondary" id="cancelQuickLogBtn" aria-label="Cancel quick log">
+            <button type="button" class="btn btn-secondary icon-btn-inline" id="cancelQuickLogBtn" aria-label="Cancel quick log">
               <svg class="ui-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
             </button>
           </div>
@@ -253,7 +250,7 @@
           <div class="form-row">
             <div class="form-group">
               <label for="scAmount">Amount (₹)</label>
-              <input type="number" id="scAmount" min="1" max="100000000" step="0.01" placeholder="e.g. 20" />
+              <input type="number" id="scAmount" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="next" placeholder="e.g. 20" />
             </div>
             <div class="form-group">
               <label for="scCategory">Category</label>
@@ -271,7 +268,7 @@
             </div>
             <div class="form-group">
               <label for="scNote">Label / Note</label>
-              <input type="text" id="scNote" maxlength="40" placeholder="e.g. Tea / Auto" />
+              <input type="text" id="scNote" maxlength="40" placeholder="e.g. Tea / Auto" enterkeyhint="done" />
             </div>
           </div>
           <div class="shortcut-editor-actions">
@@ -294,7 +291,7 @@
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
           </span>
           <div>
             <h2 id="recurringModalTitle">Monthly Fixed Bills</h2>
@@ -314,7 +311,7 @@
           <div class="form-row">
             <div class="form-group">
               <label for="recAmount">Monthly Amount (₹)</label>
-              <input type="number" id="recAmount" min="1" max="100000000" step="0.01" placeholder="e.g. 3500" />
+              <input type="number" id="recAmount" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="next" placeholder="e.g. 3500" />
             </div>
             <div class="form-group">
               <label for="recCategory">Category</label>
@@ -332,7 +329,7 @@
             </div>
             <div class="form-group">
               <label for="recNote">Bill Name (e.g. Rent / Wi-Fi)</label>
-              <input type="text" id="recNote" maxlength="40" placeholder="e.g. Room Rent" />
+              <input type="text" id="recNote" maxlength="40" placeholder="e.g. Room Rent" enterkeyhint="done" />
             </div>
           </div>
           <div class="shortcut-editor-actions">
@@ -344,7 +341,7 @@
         <div id="recurringList" class="shortcuts-list"></div>
       </div>
       <div class="modal-footer modal-footer-row">
-        <button type="button" class="btn btn-outline-emerald flex-1" id="applyRecurringNowBtn">Add All to Current Month</button>
+        <button type="button" class="btn btn-outline-accent flex-1" id="applyRecurringNowBtn">Add All to Current Month</button>
         <button type="button" class="btn btn-secondary" id="closeRecurringFooterBtn">Done</button>
       </div>
     </div>
@@ -356,11 +353,11 @@
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
           </span>
           <div>
             <h2 id="planCapsHubTitle">Monthly Bills &amp; Category Caps</h2>
-            <p class="subtitle">Manage fixed recurring bills and category spending limits</p>
+            <p class="subtitle">Manage fixed recurring bills and category limits</p>
           </div>
         </div>
         <button type="button" class="icon-close-btn" id="closePlanCapsHubBtn" aria-label="Close dialog">
@@ -407,7 +404,7 @@
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#047857" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </span>
           <div>
             <h2 id="backupHubTitle">Backup &amp; Restore</h2>
@@ -444,6 +441,18 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
             </span>
           </button>
+          <button type="button" class="more-row" id="hubExportCsvMonthBtn">
+            <span class="more-icon">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+            </span>
+            <span class="more-text">
+              <span class="more-title">Export Active Month (CSV)</span>
+              <span class="more-desc">Spreadsheet file for the currently selected month</span>
+            </span>
+            <span class="more-chevron">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </span>
+          </button>
           <button type="button" class="more-row" id="hubExportCsvBtn">
             <span class="more-icon">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
@@ -470,7 +479,7 @@
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 22 20 2 20"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8" fill="#b45309"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="#a15c07" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 22 20 2 20"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8" fill="#a15c07"/></svg>
           </span>
           <div>
             <h2 id="funEditionTitle">Notice — Fun Audio Edition</h2>
@@ -501,14 +510,17 @@
   </div>
 
   <div class="app-shell">
-    <!-- Top Header -->
+    <!-- Top Header (Single Clean Row on Mobile) -->
     <header class="topbar">
       <div class="brand">
         <span class="brand-logo" aria-hidden="true">
           <svg viewBox="0 0 32 32"><defs><linearGradient id="brandGradMain" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#047857"/><stop offset="100%" stop-color="#0f766e"/></linearGradient></defs><rect x="2" y="6" width="28" height="21" rx="6" fill="url(#brandGradMain)"/><path d="M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2" fill="none" stroke="#047857" stroke-width="2.2"/><rect x="21" y="13" width="9" height="7" rx="2.5" fill="#ffffff" fill-opacity="0.22"/><circle cx="24.5" cy="16.5" r="1.3" fill="#ffffff"/><path d="M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
-        <div>
-          <h1 class="selectable-brand">TrackYourRupee</h1>
+        <div class="brand-copy">
+          <div class="brand-title-row">
+            <h1 class="selectable-brand">TrackYourRupee</h1>
+            <span class="mobile-sync-dot mobile-only" id="mobileSyncDot" title="Saved on Device" aria-label="Saved on Device"></span>
+          </div>
           <p class="subtitle">Personal Daily Ledger</p>
         </div>
       </div>
@@ -524,8 +536,8 @@
           <label for="activeMonthInput" class="sr-only">Active Month</label>
           <input type="month" id="activeMonthInput" title="Switch Month" />
         </div>
-        <span class="storage-badge" id="storageStatus" data-mtab="home">Saved on Device</span>
-        <button type="button" class="btn btn-drive" id="driveAuthBtn" data-mtab="home">Backup to Drive</button>
+        <span class="storage-badge desktop-only" id="storageStatus">Saved on Device</span>
+        <button type="button" class="btn btn-drive desktop-only" id="driveAuthBtn">Backup to Drive</button>
         <button type="button" class="btn btn-secondary btn-icon-label desktop-only" id="headerShortcutsBtn" title="Manage Quick Add Shortcuts">
           <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           <span>Shortcuts</span>
@@ -538,26 +550,14 @@
           <svg class="ui-svg" id="soundToggleIcon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
           <span id="soundToggleText">Sound: On</span>
         </button>
-        <button type="button" class="btn btn-secondary" id="themeToggleBtn" data-mtab="home" title="Switch Light / Dark Theme">Dark Mode</button>
-        <button type="button" class="btn btn-secondary" id="exportCsvBtn" data-mtab="home" title="Export active month CSV (Shift+Click for All Months)">Export CSV</button>
+        <button type="button" class="btn btn-secondary desktop-only" id="themeToggleBtn" title="Switch Light / Dark Theme">Dark Mode</button>
+        <button type="button" class="btn btn-secondary desktop-only" id="exportCsvBtn" title="Export active month CSV (Shift+Click for All Months)">Export CSV</button>
       </div>
     </header>
 
-    <!-- Optional Google Drive Backup Prompt Banner -->
-    <section class="card drive-prompt-banner hidden" id="drivePromptBanner" data-mtab="home">
-      <div class="drive-prompt-text">
-        <strong>Back up expenses to Google Drive</strong>
-        <span class="muted-text">Your data is saved locally on this device. Connect Drive for cross-device sync via a single private <code>expense.json</code> file.</span>
-      </div>
-      <div class="drive-prompt-actions">
-        <button type="button" class="btn btn-primary" id="promptConnectBtn">Sign in &amp; Sync Drive</button>
-        <button type="button" class="btn btn-secondary" id="promptDismissBtn">Keep Local Only</button>
-      </div>
-    </section>
-
     <!-- 3 Merged Summary Modules (Wallet, Spending, Payment Split) -->
     <section class="summary-three-grid" data-mtab="home insights">
-      <!-- Module 1: Wallet -->
+      <!-- Module 1: Wallet (Compact Above-the-Fold Hero + 3-Col Mini-Strip) -->
       <article class="card summary-module wallet-module status-green" id="walletModule" data-mtab="home">
         <div class="card-header module-header">
           <div>
@@ -566,26 +566,37 @@
           </div>
           <div class="module-header-right">
             <span class="status-pill status-green" id="monthStatusBadge">On track</span>
-            <button type="button" class="mini-edit-btn" id="editBudgetBtn">+ Add / Edit</button>
+            <button type="button" class="mini-edit-btn" id="editBudgetBtn">+ Budget</button>
           </div>
         </div>
 
-        <div class="module-split-two">
+        <div class="wallet-hero-row">
           <div class="stat-block">
-            <span class="metric-label">Monthly Budget</span>
-            <h2 class="metric-value metric-value-secondary" id="budgetTotal">₹0</h2>
-            <span class="metric-sub" id="budgetStatusSub">Click "+ Add / Edit" to add allowance</span>
-          </div>
-          <div class="stat-block stat-block-right">
             <span class="metric-label">Total Balance Left</span>
-            <h2 class="metric-value" id="remainingBalanceValue">₹0</h2>
+            <h2 class="metric-value wallet-hero-amount" id="remainingBalanceValue">₹0</h2>
             <span class="metric-sub" id="remainingBalanceSub">Includes prev. month rollover</span>
           </div>
         </div>
 
+        <div class="wallet-mini-strip">
+          <div class="wallet-mini-cell">
+            <span class="metric-label">Budget</span>
+            <strong id="budgetTotal">₹0</strong>
+            <span class="metric-sub desktop-only" id="budgetStatusSub">Allowance added</span>
+          </div>
+          <div class="wallet-mini-cell">
+            <span class="metric-label">Spent</span>
+            <strong id="walletSpentMini">₹0</strong>
+          </div>
+          <button type="button" class="wallet-mini-cell wallet-mini-btn" id="walletTodayLimitBtn" title="Tap to see how Today's Limit is calculated" aria-label="Show daily spending limit calculation">
+            <span class="metric-label">Today Left</span>
+            <strong id="walletTodayLimitText">--</strong>
+          </button>
+        </div>
+
         <div class="budget-progress-wrap">
           <div class="bar-track">
-            <div class="bar-fill status-green" id="budgetBarFill"></div>
+            <div class="bar-fill status-green w-0" id="budgetBarFill"></div>
           </div>
         </div>
 
@@ -666,9 +677,9 @@
           <span class="muted-text" id="rolloverPreviewText">Add extra funds on top of your current budget, replace the base limit, reset to ₹0, or schedule a reminder.</span>
         </div>
         <div class="budget-form-controls">
-          <input type="number" id="budgetInput" placeholder="e.g. 2000" min="1" max="100000000" step="1" aria-label="Monthly budget amount" />
+          <input type="number" id="budgetInput" placeholder="e.g. 2000" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="done" aria-label="Monthly budget amount" />
           <button type="button" class="btn btn-primary" id="addFundsBtn">+ Add to Existing</button>
-          <button type="button" class="btn btn-outline-emerald" id="replaceBudgetBtn">Set / Replace</button>
+          <button type="button" class="btn btn-outline-accent" id="replaceBudgetBtn">Set / Replace</button>
           <button type="button" class="btn btn-secondary" id="scheduleReminderDrawerBtn">Remind Later</button>
           <button type="button" class="btn btn-danger-outline" id="resetBudgetBtn">Reset Budget</button>
           <button type="button" class="btn btn-secondary" id="cancelBudgetBtn">Cancel</button>
@@ -681,31 +692,51 @@
       <!-- Left Column: Add Expense + Insights Modules -->
       <div class="left-column" id="leftColumn" data-mtab="home insights">
         <section class="card form-card" data-mtab="home">
-          <div class="card-header">
+          <div class="card-header form-card-header">
             <h3>Add Expense</h3>
             <div class="module-header-right">
               <button type="button" class="btn btn-quick-add btn-icon-label" id="openRecurringQuickBtn" aria-label="Trigger Monthly Recurring Bills">
                 <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-                <span>Recurring</span>
+                <span>Bills</span>
               </button>
               <button type="button" class="btn btn-quick-add btn-icon-label" id="openQuickAddBtn" aria-label="Open Quick Add Shortcuts">
                 <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-                <span>Quick add</span>
+                <span>Shortcuts</span>
               </button>
             </div>
           </div>
           <form id="expenseForm" autocomplete="off">
-            <div class="form-row">
-              <div class="form-group">
-                <label for="amount">Amount (₹)</label>
-                <input type="number" id="amount" placeholder="e.g. 120" min="1" max="100000000" step="0.01" required />
+            <!-- Hero Amount Input + Contextual Focus-Only Assist Bar -->
+            <div class="form-group amount-hero-group">
+              <label for="amount">Amount</label>
+              <div class="amount-input-wrap">
+                <span class="currency-prefix" aria-hidden="true">₹</span>
+                <input type="number" id="amount" placeholder="0" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="next" required />
               </div>
-              <div class="form-group">
-                <label for="category">Category</label>
-                <select id="category" required></select>
+
+              <!-- Focus-Only Quick Rupee Bumps + Live Safe-Spend Impact Preview (0px when unfocused) -->
+              <div class="amount-assist-bar" id="amountAssistBar" aria-hidden="true">
+                <div class="amount-bump-row" role="group" aria-label="Quick rupee amounts">
+                  <button type="button" class="bump-chip" data-bump="10">+10</button>
+                  <button type="button" class="bump-chip" data-bump="20">+20</button>
+                  <button type="button" class="bump-chip" data-bump="50">+50</button>
+                  <button type="button" class="bump-chip" data-bump="100">+100</button>
+                  <button type="button" class="bump-chip bump-clear" id="amountClearBtn" aria-label="Clear amount">Clear</button>
+                </div>
+                <div class="safe-spend-preview" id="safeSpendPreview" aria-live="polite">
+                  Enter an amount to preview today's remaining limit
+                </div>
               </div>
             </div>
 
+            <!-- Category: 1-Tap 3x2 Chips on Mobile + Synced Select on Desktop -->
+            <div class="form-group">
+              <label for="category">Category</label>
+              <select id="category" class="cat-native-select" required></select>
+              <div class="category-chip-grid" id="categoryChipGroup" role="radiogroup" aria-label="Expense category"></div>
+            </div>
+
+            <!-- Payment Mode -->
             <div class="form-group">
               <label>Payment Mode</label>
               <div class="pill-group" id="paymentModeGroup">
@@ -722,28 +753,30 @@
               </div>
             </div>
 
-            <div class="form-row">
+            <!-- Inline Date + Note Row -->
+            <div class="form-row form-row-date-note">
               <div class="form-group">
                 <label for="date">Date</label>
-                <input type="date" id="date" required />
+                <input type="date" id="date" min="2000-01-01" max="2099-12-31" required />
               </div>
               <div class="form-group">
                 <label for="note">Note (Optional)</label>
-                <input type="text" id="note" placeholder="e.g. Biryani / Auto" maxlength="60" />
+                <input type="text" id="note" placeholder="e.g. Tea / Auto" maxlength="60" enterkeyhint="done" />
               </div>
             </div>
 
+            <!-- Bottom Thumb-Zone Primary CTA -->
             <div class="form-submit-row">
               <button type="submit" class="btn btn-primary submit-expense-btn">+ Record Expense</button>
               <button type="button" class="btn btn-secondary save-shortcut-btn btn-icon-label" id="saveAsShortcutBtn" title="Save as 1-tap shortcut">
                 <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-                <span>Save shortcut</span>
+                <span>Save</span>
               </button>
             </div>
           </form>
         </section>
 
-        <!-- Month-over-Month Comparison Card (Feature 6) -->
+        <!-- Month-over-Month Comparison Card -->
         <section class="card mom-card" id="momComparisonCard" data-mtab="insights">
           <div class="card-header module-header">
             <div>
@@ -766,7 +799,7 @@
           </div>
         </section>
 
-        <!-- Category Breakdown Module (With Category Caps - Feature 4) -->
+        <!-- Category Breakdown Module (With Category Caps) -->
         <section class="card breakdown-card" id="breakdownCard" data-mtab="insights">
           <div class="card-header">
             <div>
@@ -799,7 +832,12 @@
               <p class="muted-text" id="historyCount">Showing 0 entries</p>
             </div>
             <div class="filters-bar">
-              <input type="search" id="searchInput" placeholder="Search note or ₹..." aria-label="Search transactions" />
+              <div class="search-input-wrap">
+                <input type="search" id="searchInput" placeholder="Search note or ₹..." enterkeyhint="search" aria-label="Search transactions" />
+                <button type="button" class="clear-search-btn hidden" id="clearSearchBtn" aria-label="Clear search">
+                  <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                </button>
+              </div>
               <select id="filterCategory" aria-label="Filter by category"></select>
               <select id="filterPayment" aria-label="Filter by payment mode">
                 <option value="ALL">All Modes</option>
@@ -811,7 +849,7 @@
           </div>
 
           <div id="transactionList" class="transaction-list">
-            <p class="empty-state">Add your first expense on the left to start tracking.</p>
+            <p class="empty-state">Add your first expense to start tracking.</p>
           </div>
         </section>
       </div>
@@ -820,7 +858,7 @@
     <!-- Phone only: More tab -->
     <section class="card more-card mobile-only" data-mtab="more">
       <div class="card-header">
-        <h3>Tools &amp; Backups</h3>
+        <h3>Tools, Sync &amp; Preferences</h3>
       </div>
       <div id="moreList" class="more-list"></div>
     </section>
@@ -847,7 +885,7 @@
     </button>
     <button type="button" class="mobile-tab" data-tab="transactions">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><rect x="3" y="5" width="2" height="2" rx="0.5"/><rect x="3" y="11" width="2" height="2" rx="0.5"/><rect x="3" y="17" width="2" height="2" rx="0.5"/></svg>
-      <span>Transactions</span>
+      <span>History</span>
     </button>
     <button type="button" class="mobile-tab" data-tab="insights">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15.5A9.5 9.5 0 1 1 8.5 3"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>

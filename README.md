@@ -1,41 +1,40 @@
-# TrackYourRupee – Personal Expense Tracker (Offline First)
+# TrackYourRupee — Personal Daily Ledger (Offline-First PWA)
 
-A lightweight, privacy-focused personal daily ledger built with Vanilla HTML, CSS and JavaScript. Designed to track daily spend across Indian payment modes with zero backend servers and optional single-file Google Drive cloud backup.
+A fast, privacy-focused personal expense tracker built with Vanilla HTML, CSS, and JavaScript. Designed for one-handed mobile tracking across Indian payment modes (**Cash**, **UPI Lite**, and **UPI Bank**) with zero backend servers and optional single-file Google Drive backup.
 
 **Live App:** https://trackyourrupee.vercel.app
 
 ---
 
-## Main Features
+## Key Features
 
-- **Offline-First Local Storage & PWA:** Stores all budgets, category caps, shortcuts, recurring bills, and expenses instantly in browser `localStorage` with an installable Service Worker app shell—no internet or sign-in required.
-- **Multi-Channel Payment Tracking:** Separate tracking of expenses across **Cash**, **UPI Lite**, and **UPI Bank Account**.
-- **Smart Monthly Budgets & Rollover:** Set a `Set / Replace` base limit, `Reset Budget`, or mid-month `+ Add to Existing` funds, automatically rolling over unspent balances or deficits across months.
-- **Category Breakdown, Spending Caps & Month-over-Month Insights:** Live search and filtering by month, category, and payment channel, optional per-category monthly spending caps with warning/over-cap bars, and Month-over-Month spending comparisons.
-- **Edit Transactions & One-Tap Shortcuts:** Edit any recorded transaction in place, save frequent expenses as one-tap shortcuts, and manage fixed monthly recurring bills.
-- **Full JSON Snapshot Backup/Restore & CSV Export:** Export or merge-restore complete `.json` backups (with pre-restore rollback protection) and download formula-safe `.csv` spreadsheets.
-- **Optional Google Drive Sync (`drive.file`):** Connects to your Google Drive using Google Identity Services (OAuth 2.0) and syncs a single, compact `expense.json` file. No other files in your Drive are touched.
-- **Light & Dark Themes + Audio Feedback:** Clean Light and Dark modes with optional local `.mp3` sound cues.
+- **One-Handed Mobile-First Ledger:** Warm-paper light mode and matte charcoal dark mode, clean single-row mobile header, 1-tap category chips, bottom-sheet modals, and 44px touch targets.
+- **Quick Rupee Bumps & Live Safe-Spend Preview:** Focusing the Amount field reveals a slim contextual bar with `+10`, `+20`, `+50`, `+100`, and `Clear`, plus a live preview of how much of today's safe spend (or the selected category cap) remains after the entry—collapsing cleanly to 0px when unfocused.
+- **Offline-First Storage & Hardened PWA:** Stores budgets, caps, shortcuts, recurring bills, and expenses in backward-compatible `localStorage` (`v4` schema) with a network-first core Service Worker and Range/206-safe media caching.
+- **Smart Monthly Budgets & Rollover:** Add mid-month funds, replace base limits, schedule reminders, and automatically carry forward unspent balances or deficits across months.
+- **Category Caps, Insights & Full Backups:** Per-category spending caps, Month-over-Month comparisons, in-place transaction editing, 1-tap shortcuts, recurring monthly bills, full `.json` snapshot backup/restore with rollback protection, and UTF-8 BOM formula-safe `.csv` export.
+- **Optional Google Drive Sync (`drive.file`):** Uses Google Identity Services (OAuth 2.0) to sync a single private `expense.json` file with serialized read-merge-write conflict protection.
 
 ---
 
-## Architecture & Privacy
+## Security & Privacy Highlights
 
-- **Zero-Backend Architecture:** No database or third-party analytics tracker collects your financial records. Your ledger stays on your device unless you manually sign in to Google Drive. (The interface loads the Inter typeface from Google Fonts when online, without sending any financial data.)
-- **Least-Privilege Drive Isolation:** Uses the narrow `https://www.googleapis.com/auth/drive.file` scope, restricting access strictly to the single `expense.json` file created by this app.
-- **Compact Schema (`v4`):** Uses integer paise precision and compact JSON keys with timestamped conflict resolution and tombstone tracking.
-
----
-
-## Technology Stack
-
-- **Frontend:** HTML5, CSS3 (CSS Custom Properties, CSS Grid/Flexbox), Vanilla JS (ES6+)
-- **Authentication & Cloud Storage:** Google Identity Services (OAuth 2.0), Google Drive REST API v3
-- **Hosted by:** Vercel
+- **Zero-Backend Privacy:** Financial records remain strictly on your device and optionally inside your own Google Drive `expense.json` file.
+- **Strict Headers & CSP:** `vercel.json` enforces HSTS, `X-Frame-Options: DENY`, `nosniff`, `Permissions-Policy`, and a strict Content Security Policy with `form-action 'self'` and `frame-ancestors 'none'`.
+- **Hardened Input & DOM Handling:** Safe DOM rendering (`textContent`), integer-paise math, strict numeric/date validation, control/bidi character stripping, import volume caps, and CSV formula-injection guards.
 
 ---
 
-## About the Author
+## Asset Folder Structure
+
+Copy your existing `icons/` and `sounds/` folders straight alongside the root files—all paths remain unchanged:
+
+- `./icons/icon-192.png`, `./icons/icon-512.png`, `./icons/icon-maskable-512.png`
+- `./sounds/added.mp3`, `./sounds/deducted.mp3`, `./sounds/orange.mp3`, `./sounds/red.mp3`
+
+---
+
+## Author
 
 Developed by **Muhammed Nihal Aalum**  
 GitHub: [@mdnihalaalum](https://github.com/mdnihalaalum)
