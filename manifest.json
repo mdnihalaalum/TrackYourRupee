@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "TrackYourRupee - Personal Daily Ledger",
+  "name": "TrackYourRupee - Daily Spend Log",
   "short_name": "TrackRupee",
-  "description": "Offline-first personal daily expense and monthly allowance ledger.",
+  "description": "Offline-first Daily Spend Log and monthly allowance tracker.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

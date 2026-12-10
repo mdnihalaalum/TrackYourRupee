@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * TRACKYOURRUPEE v5.0.1 — HARDENED CLIENT ENGINE & MOBILE-FIRST LEDGER
+ * TRACKYOURRUPEE v5.1 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
  * ============================================================================
  * - Zero raw innerHTML on user data (safe DOM builder + SVG namespace helper)
  * - Zero runtime .style assignments (100% CSP style-src 'self' compliant)
@@ -8,6 +8,7 @@
  * - Strict numeric, date (2000-2099), control/bidi text validation & import caps
  * - Serialized write queue + shortcut-order & rollback-safe Google Drive sync
  * - Quick Rupee Bumps (+10, +20, +50, +100, Clear) + Live Safe-Spend Preview
+ * - Collapsible 3x2 mobile category picker & synced mobile header quick controls
  * - 100% backward-compatible localStorage keys, v4 schema & ./icons/* paths
  */
 'use strict';
@@ -54,6 +55,7 @@ const CATEGORIES = Object.freeze([
 const VALID_CATEGORIES = new Set(CATEGORIES.map((c) => c.value));
 const VALID_MODES = new Set(['Cash', 'UPI Lite', 'Bank Account', 'UPI Bank']);
 const CATEGORY_CLASS = Object.fromEntries(CATEGORIES.map((c) => [c.value, c.cls]));
+const CATEGORY_META = Object.fromEntries(CATEGORIES.map((c) => [c.value, c]));
 
 const MODE_META = Object.freeze({
   Cash: { cls: 'badge-cash', label: 'Cash' },
@@ -1251,13 +1253,22 @@ const savePromptBudgetBtn = document.getElementById('savePromptBudgetBtn');
 const notNowBudgetBtn = document.getElementById('notNowBudgetBtn');
 const confirmReminderBtn = document.getElementById('confirmReminderBtn');
 
-// Topbar & Hub Modals
+// Topbar, Mobile Quick Controls & Hub Modals
 const mobileSyncDot = document.getElementById('mobileSyncDot');
 const monthCalendarBox = document.getElementById('monthCalendarBox');
 const activeMonthInput = document.getElementById('activeMonthInput');
 const storageStatus = document.getElementById('storageStatus');
 const headerShortcutsBtn = document.getElementById('headerShortcutsBtn');
 const headerPlanCapsBtn = document.getElementById('headerPlanCapsBtn');
+const mobileDriveBtn = document.getElementById('mobileDriveBtn');
+const mobileDriveText = document.getElementById('mobileDriveText');
+const mobileThemeBtn = document.getElementById('mobileThemeBtn');
+const mobileThemeIcon = document.getElementById('mobileThemeIcon');
+const mobileThemeText = document.getElementById('mobileThemeText');
+const mobileSoundBtn = document.getElementById('mobileSoundBtn');
+const mobileSoundIcon = document.getElementById('mobileSoundIcon');
+const mobileSoundText = document.getElementById('mobileSoundText');
+
 const planCapsHubModal = document.getElementById('planCapsHubModal');
 const closePlanCapsHubBtn = document.getElementById('closePlanCapsHubBtn');
 const donePlanCapsHubBtn = document.getElementById('donePlanCapsHubBtn');
@@ -1340,14 +1351,17 @@ const scheduleReminderDrawerBtn = document.getElementById('scheduleReminderDrawe
 const resetBudgetBtn = document.getElementById('resetBudgetBtn');
 const cancelBudgetBtn = document.getElementById('cancelBudgetBtn');
 
-// Form, Focus Assist Bar, Category Chips, History & Breakdown
+// Form, Focus Assist Bar, Collapsible Category Picker, History & Breakdown
 const formCard = document.querySelector('.form-card');
 const expenseForm = document.getElementById('expenseForm');
 const amountHeroGroup = document.querySelector('.amount-hero-group');
 const amountInput = document.getElementById('amount');
 const amountAssistBar = document.getElementById('amountAssistBar');
 const safeSpendPreview = document.getElementById('safeSpendPreview');
+const categoryPickerGroup = document.querySelector('.category-picker-group');
 const categoryInput = document.getElementById('category');
+const categoryToggleBtn = document.getElementById('categoryToggleBtn');
+const categoryToggleLabel = document.getElementById('categoryToggleLabel');
 const categoryChipGroup = document.getElementById('categoryChipGroup');
 const paymentModeGroup = document.getElementById('paymentModeGroup');
 const upiSubGroup = document.getElementById('upiSubGroup');
@@ -1402,7 +1416,7 @@ onEl(toastUndoBtn, 'click', async () => {
 });
 
 /* ============================================================================
-   10. FORMATTING, SAFE SELECT/CHIP POPULATORS & TRANSACTION ROW BUILDER
+   10. FORMATTING, COLLAPSIBLE CATEGORY PICKER & TRANSACTION ROW BUILDER
    ============================================================================ */
 function populateCategorySelects() {
   const scCategory = document.getElementById('scCategory');
@@ -1425,6 +1439,14 @@ function populateCategorySelects() {
   }
 
   renderCategoryChips();
+  syncCategoryChipsUI(categoryInput ? categoryInput.value : CATEGORIES[0].value);
+}
+
+function setCategoryPickerOpen(isOpen) {
+  if (!categoryChipGroup || !categoryToggleBtn) return;
+  categoryChipGroup.classList.toggle('is-open', Boolean(isOpen));
+  categoryChipGroup.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
+  categoryToggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
 }
 
 function renderCategoryChips() {
@@ -1452,14 +1474,31 @@ function renderCategoryChips() {
 }
 
 function syncCategoryChipsUI(val) {
+  const safeVal = VALID_CATEGORIES.has(val) ? val : CATEGORIES[0].value;
+  const meta = CATEGORY_META[safeVal] || CATEGORIES[0];
+
+  if (categoryToggleBtn) {
+    CATEGORIES.forEach((c) => categoryToggleBtn.classList.remove(c.cls));
+    categoryToggleBtn.classList.add(meta.cls);
+  }
+  if (categoryToggleLabel) {
+    categoryToggleLabel.textContent = meta.label;
+  }
+
   if (!categoryChipGroup) return;
   const chips = categoryChipGroup.querySelectorAll('.cat-chip');
   chips.forEach((chip) => {
-    const active = chip.dataset.catValue === val;
+    const active = chip.dataset.catValue === safeVal;
     chip.classList.toggle('active', active);
     chip.setAttribute('aria-checked', active ? 'true' : 'false');
   });
 }
+
+onEl(categoryToggleBtn, 'click', () => {
+  if (!categoryChipGroup) return;
+  const currentlyOpen = categoryChipGroup.classList.contains('is-open');
+  setCategoryPickerOpen(!currentlyOpen);
+});
 
 onEl(categoryChipGroup, 'click', (e) => {
   const chip = e.target.closest('.cat-chip');
@@ -1468,12 +1507,22 @@ onEl(categoryChipGroup, 'click', (e) => {
   if (!VALID_CATEGORIES.has(val)) return;
   categoryInput.value = val;
   syncCategoryChipsUI(val);
+  setCategoryPickerOpen(false);
   updateSafeSpendPreview();
 });
 
 onEl(categoryInput, 'change', () => {
   syncCategoryChipsUI(categoryInput.value);
   updateSafeSpendPreview();
+});
+
+document.addEventListener('click', (e) => {
+  if (!categoryPickerGroup || !categoryChipGroup || !categoryChipGroup.classList.contains('is-open')) {
+    return;
+  }
+  if (!categoryPickerGroup.contains(e.target)) {
+    setCategoryPickerOpen(false);
+  }
 });
 
 function getTodayISO() {
@@ -1565,6 +1614,30 @@ function setWidthClass(el, pct) {
   el.classList.add(`w-${clamped}`);
 }
 
+function updateDriveButtonsUI(state = 'default') {
+  const connected = Boolean(StorageService.accessToken);
+  const optedIn = StorageService.isDriveOptedIn();
+
+  if (driveAuthBtn) {
+    driveAuthBtn.classList.toggle('connected', connected);
+    driveAuthBtn.textContent = connected
+      ? 'Sync Drive Now'
+      : optedIn
+        ? 'Sync Drive'
+        : 'Backup to Drive';
+  }
+
+  if (mobileDriveBtn) {
+    mobileDriveBtn.classList.toggle('connected', connected);
+  }
+  if (mobileDriveText) {
+    if (state === 'syncing') mobileDriveText.textContent = 'Syncing...';
+    else if (connected) mobileDriveText.textContent = 'Drive Synced';
+    else if (optedIn) mobileDriveText.textContent = 'Sync Drive';
+    else mobileDriveText.textContent = 'Backup to Drive';
+  }
+}
+
 function updateSyncUI(text, state = 'default') {
   if (storageStatus) {
     storageStatus.textContent = text;
@@ -1580,6 +1653,7 @@ function updateSyncUI(text, state = 'default') {
     mobileSyncDot.title = text;
     mobileSyncDot.setAttribute('aria-label', text);
   }
+  updateDriveButtonsUI(state);
   renderMoreList();
 }
 
@@ -1596,18 +1670,24 @@ function updateSoundToggleUI() {
   if (welcomeSoundToggleBtn) {
     welcomeSoundToggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
   }
+
+  if (mobileSoundText) mobileSoundText.textContent = label;
+  setSvgIcon(mobileSoundIcon, iconName);
+  if (mobileSoundBtn) {
+    mobileSoundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    mobileSoundBtn.classList.toggle('is-active', on);
+  }
 }
 
-onEl(welcomeSoundToggleBtn, 'click', () => {
+function handleToggleSound() {
   const enabled = SoundService.toggle();
   renderMoreList();
   showAppToast(enabled ? 'Sound effects enabled' : 'Sound effects muted');
-});
+}
 
-onEl(soundToggleBtn, 'click', () => {
-  const enabled = SoundService.toggle();
-  showAppToast(enabled ? 'Sound effects enabled' : 'Sound effects muted');
-});
+onEl(welcomeSoundToggleBtn, 'click', handleToggleSound);
+onEl(soundToggleBtn, 'click', handleToggleSound);
+onEl(mobileSoundBtn, 'click', handleToggleSound);
 
 function buildTransactionRowNode(e) {
   const meta = MODE_META[e.mode] || MODE_META.Cash;
@@ -2144,6 +2224,11 @@ function applyTheme(theme, persist = true) {
     document.documentElement.removeAttribute('data-theme');
     if (themeToggleBtn) themeToggleBtn.textContent = 'Dark Mode';
   }
+
+  if (mobileThemeText) mobileThemeText.textContent = isDark ? 'Light' : 'Dark';
+  setSvgIcon(mobileThemeIcon, isDark ? 'sun' : 'moon');
+  if (mobileThemeBtn) mobileThemeBtn.classList.toggle('is-active', isDark);
+
   const metaLight = document.getElementById('metaThemeLight');
   const metaDark = document.getElementById('metaThemeDark');
   if (metaLight) metaLight.setAttribute('content', statusBg);
@@ -2154,10 +2239,13 @@ function applyTheme(theme, persist = true) {
   renderMoreList();
 }
 
-onEl(themeToggleBtn, 'click', () => {
+function handleToggleTheme() {
   const current = document.documentElement.getAttribute('data-theme');
   applyTheme(current === 'dark' ? 'light' : 'dark');
-});
+}
+
+onEl(themeToggleBtn, 'click', handleToggleTheme);
+onEl(mobileThemeBtn, 'click', handleToggleTheme);
 
 function openFunEditionWarning() {
   if (!funEditionModal) return;
@@ -2192,10 +2280,6 @@ async function triggerDriveSync(promptMode = 'consent') {
 
     StorageService.saveLocal(appData);
     await StorageService.writeDriveData(appData);
-    if (driveAuthBtn) {
-      driveAuthBtn.textContent = 'Sync Drive Now';
-      driveAuthBtn.classList.add('connected');
-    }
     updateSyncUI('Device + Drive Synced', 'connected');
     renderAll();
     showAppToast('Google Drive synced');
@@ -2205,9 +2289,12 @@ async function triggerDriveSync(promptMode = 'consent') {
   }
 }
 
-onEl(driveAuthBtn, 'click', () => {
+function handleDriveSyncClick() {
   triggerDriveSync(StorageService.accessToken ? '' : 'consent');
-});
+}
+
+onEl(driveAuthBtn, 'click', handleDriveSyncClick);
+onEl(mobileDriveBtn, 'click', handleDriveSyncClick);
 
 /* ============================================================================
    16. BUDGET HEALTH & SMART MONTHLY PROMPT
@@ -2450,6 +2537,7 @@ async function finalizePendingExpense(recurringCountAdded = 0) {
   if (amountInput) amountInput.value = '';
   if (noteInput) noteInput.value = '';
   closeAmountAssistBar();
+  setCategoryPickerOpen(false);
   renderAll({ soundCue: 'deducted', targetYm: entryMonth });
   await StorageService.saveData(appData);
   if (recurringCountAdded > 0) {
@@ -2896,6 +2984,7 @@ onEl(expenseForm, 'submit', async (e) => {
   if (amountInput) amountInput.value = '';
   if (noteInput) noteInput.value = '';
   closeAmountAssistBar();
+  setCategoryPickerOpen(false);
   renderAll({ soundCue: 'deducted', targetYm: entryMonth });
   await StorageService.saveData(appData);
 });
@@ -4202,7 +4291,7 @@ function getMoreItems() {
       title: 'Google Drive Sync',
       desc: 'Back up and sync a single private expense.json file',
       tag: driveTag,
-      action: () => triggerDriveSync(StorageService.accessToken ? '' : 'consent')
+      action: handleDriveSyncClick
     },
     {
       icon: 'bolt',
@@ -4237,18 +4326,14 @@ function getMoreItems() {
       title: 'Appearance',
       desc: 'Switch between Warm Paper Light & Charcoal Dark',
       tag: isDark ? 'Dark' : 'Light',
-      action: () => applyTheme(isDark ? 'light' : 'dark')
+      action: handleToggleTheme
     },
     {
       icon: soundOn ? 'volumeOn' : 'volumeOff',
       title: 'Sound Effects',
       desc: 'Audio feedback when adding or spending',
       tag: soundOn ? 'On' : 'Off',
-      action: () => {
-        const next = SoundService.toggle();
-        renderMoreList();
-        showAppToast(next ? 'Sound effects enabled' : 'Sound effects muted');
-      }
+      action: handleToggleSound
     },
     {
       icon: 'spark',
@@ -4456,7 +4541,6 @@ function init() {
 
   if (StorageService.isDriveOptedIn()) {
     updateSyncUI('Saved Locally (Sync Drive)', 'default');
-    if (driveAuthBtn) driveAuthBtn.textContent = 'Sync Drive';
   } else {
     updateSyncUI('Saved on Device', 'default');
   }

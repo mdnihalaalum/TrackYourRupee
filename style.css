@@ -1,4 +1,4 @@
-/* TrackYourRupee v5.0 — Warm-Paper & Matte Charcoal Human-Crafted Ledger Theme */
+/* TrackYourRupee v5.1 — Warm-Paper & Matte Charcoal Daily Spend Log Theme */
 :root {
   --bg-page: #f6f5f2;
   --bg-card: #ffffff;
@@ -108,7 +108,9 @@ select,
 .sc-icon-btn,
 .mini-edit-btn,
 .bump-chip,
-.cat-chip {
+.cat-chip,
+.cat-picker-trigger,
+.header-util-pill {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -193,12 +195,14 @@ select,
 }
 
 /* ============================================================================
-   MODALS (Flat Matte Scrim — Zero Glassmorphism / Zero Blur)
+   MODALS (Subtle Backdrop Blur + Solid Matte Card Surface)
    ============================================================================ */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(15, 17, 20, 0.56);
+  background: rgba(15, 17, 20, 0.48);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -220,6 +224,38 @@ select,
   flex-direction: column;
   gap: 12px;
   overflow: hidden;
+}
+
+/* Welcome / Info Modal — Compact Centered Floating Card Slightly Below Top-Center */
+#welcomeModal.modal-backdrop {
+  align-items: flex-start;
+  justify-content: center;
+  padding: 50px 16px 16px;
+  overflow-y: auto;
+}
+
+#welcomeModal .modal-card {
+  max-width: 490px;
+  width: 100%;
+  max-height: calc(100dvh - 66px);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--border-subtle);
+  padding: 14px 16px;
+  gap: 9px;
+}
+
+#welcomeModal .modal-header h2 {
+  font-size: 1.04rem;
+}
+
+#welcomeModal .welcome-list {
+  gap: 7px;
+  font-size: 0.82rem;
+  line-height: 1.4;
+}
+
+#welcomeModal .welcome-list li {
+  padding: 8px 10px;
 }
 
 .modal-header {
@@ -254,8 +290,8 @@ select,
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  font-size: 0.87rem;
+  gap: 9px;
+  font-size: 0.86rem;
   color: var(--text-primary);
 }
 
@@ -263,15 +299,15 @@ select,
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 10px 13px;
+  padding: 9px 12px;
 }
 
 .welcome-list code {
   background: var(--bg-well);
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 5px;
   color: var(--accent-primary);
-  font-size: 0.81rem;
+  font-size: 0.79rem;
 }
 
 /* Category Caps Form List */
@@ -354,15 +390,22 @@ select,
    ============================================================================ */
 .topbar {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
+  flex-direction: column;
+  gap: 8px;
   background: var(--bg-card);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
   padding: 14px 20px;
+}
+
+.topbar-main-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: 100%;
 }
 
 .brand {
@@ -539,6 +582,47 @@ select,
   background: var(--accent-primary-soft);
   color: var(--accent-primary);
   border-color: var(--accent-primary-border);
+}
+
+/* Mobile Header Quick Utility Row */
+.mobile-header-utils {
+  display: grid;
+  grid-template-columns: 1.25fr 0.85fr 0.95fr;
+  gap: 6px;
+  width: 100%;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.header-util-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 0.73rem;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.header-util-pill.util-drive {
+  color: var(--accent-primary);
+}
+
+.header-util-pill.is-active,
+.header-util-pill.connected {
+  background: var(--accent-primary-soft);
+  border-color: var(--accent-primary-border);
+  color: var(--accent-primary);
 }
 
 /* ============================================================================
@@ -1076,11 +1160,64 @@ button:focus-visible {
   color: var(--accent-danger);
 }
 
-/* 1-Tap Category Chips (Mobile-First, Synced with #category) */
+/* Collapsible 3x2 Category Picker (Mobile Only — Desktop uses native #category) */
+.cat-picker-trigger {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 0.96rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cat-picker-trigger[aria-expanded="true"] {
+  border-color: var(--accent-primary);
+  background: var(--bg-card);
+}
+
+.cat-trigger-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cat-picker-chevron {
+  color: var(--text-muted);
+  transition: transform 0.18s ease;
+}
+
+.cat-picker-trigger[aria-expanded="true"] .cat-picker-chevron {
+  transform: rotate(180deg);
+  color: var(--accent-primary);
+}
+
 .category-chip-grid {
   display: none;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+  max-height: 0;
+  opacity: 0;
+  margin-top: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-height 0.18s ease, opacity 0.15s ease, margin-top 0.18s ease;
+}
+
+.category-chip-grid.is-open {
+  max-height: 110px;
+  opacity: 1;
+  margin-top: 6px;
+  pointer-events: auto;
 }
 
 .cat-chip {
@@ -1088,21 +1225,21 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 40px;
-  padding: 6px 8px;
+  min-height: 38px;
+  padding: 5px 8px;
   border-radius: 9px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 0.84rem;
+  font-size: 0.83rem;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
 .cat-chip-dot {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
   border-radius: 2px;
   background: var(--cat, var(--text-muted));
   flex-shrink: 0;
@@ -1604,6 +1741,11 @@ button:focus-visible {
   justify-content: center;
   width: 34px;
   height: 34px;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  line-height: 1;
+  flex-shrink: 0;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-card);
@@ -2118,7 +2260,9 @@ button:focus-visible {
    ============================================================================ */
 @media (max-width: 640px) {
   :root {
-    --tabbar-h: 62px;
+    --header-height: 52px;
+    --bottom-nav-height: 54px;
+    --tabbar-h: 54px;
   }
 
   .desktop-only {
@@ -2132,12 +2276,16 @@ button:focus-visible {
   }
 
   body {
-    padding: 8px 10px calc(var(--tabbar-h) + 18px + env(safe-area-inset-bottom));
+    padding: 8px 10px calc(var(--bottom-nav-height) + 16px + env(safe-area-inset-bottom));
     overflow-x: hidden;
   }
 
+  body[data-mobile-tab="transactions"] {
+    padding-bottom: calc(var(--bottom-nav-height) + 8px + env(safe-area-inset-bottom));
+  }
+
   .app-shell {
-    gap: 9px;
+    gap: 8px;
   }
 
   .app-shell *,
@@ -2146,12 +2294,12 @@ button:focus-visible {
   }
 
   .card {
-    padding: 12px;
+    padding: 11px 12px;
     border-radius: 14px;
   }
 
   .card-header {
-    margin-bottom: 9px;
+    margin-bottom: 8px;
   }
 
   body[data-mobile-tab="home"] [data-mtab]:not([data-mtab~="home"]),
@@ -2161,15 +2309,18 @@ button:focus-visible {
     display: none !important;
   }
 
-  /* Single-Row Clean Mobile Header */
+  /* Compact Mobile Header + Full-Width Month Dropdown + Slim Quick Controls */
   .topbar {
-    display: flex;
+    gap: 7px;
+    padding: 8px 10px;
+    border-radius: 13px;
+  }
+
+  .topbar-main-row {
     flex-wrap: nowrap;
     justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    padding: 9px 12px;
-    border-radius: 13px;
+    gap: 6px;
   }
 
   .topbar-actions {
@@ -2178,17 +2329,18 @@ button:focus-visible {
   }
 
   .brand {
-    gap: 7px;
+    gap: 6px;
     min-width: 0;
+    flex: 1 1 auto;
   }
 
   .brand-logo {
-    width: 22px;
-    height: 22px;
+    width: 21px;
+    height: 21px;
   }
 
   .brand h1 {
-    font-size: 1rem;
+    font-size: clamp(0.9rem, 4vw, 1rem);
     line-height: 1.2;
     white-space: nowrap;
   }
@@ -2199,15 +2351,18 @@ button:focus-visible {
 
   .month-picker-wrap {
     position: relative;
-    height: 38px;
-    padding: 4px 8px;
+    height: 34px;
+    padding: 3px 8px;
     border-radius: 9px;
+    gap: 5px;
+    flex-shrink: 0;
   }
 
-  /* 16px prevents iOS Safari auto-zoom on month focus */
+  /* Wide enough so "December 2026" never truncates; 16px prevents iOS Safari zoom */
   .month-picker-wrap input[type="month"] {
-    width: 118px;
-    padding: 2px 0;
+    width: auto;
+    min-width: 146px;
+    padding: 0;
     font-size: 16px;
     line-height: 1.1;
   }
@@ -2221,7 +2376,7 @@ button:focus-visible {
     cursor: pointer;
   }
 
-  /* True Bottom-Sheet Modals on Mobile (Thumb-Zone Footer, Zero Inline JS Height Hacks) */
+  /* True Bottom-Sheet Modals for Action Sheets on Mobile */
   .modal-backdrop {
     align-items: flex-end;
     justify-content: center;
@@ -2243,13 +2398,53 @@ button:focus-visible {
     max-height: 94dvh;
   }
 
+  /* Override #welcomeModal on Mobile: Centered Compact Floating Card (NOT bottom-flush) */
+  #welcomeModal.modal-backdrop {
+    align-items: flex-start;
+    justify-content: center;
+    padding: 48px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+
+  #welcomeModal .modal-card {
+    max-width: 100%;
+    border-radius: 16px;
+    border: 1px solid var(--border-subtle);
+    max-height: calc(100dvh - 64px - env(safe-area-inset-bottom));
+    padding: 13px 14px;
+    gap: 8px;
+  }
+
+  #welcomeModal .modal-body {
+    padding-bottom: 4px;
+  }
+
+  #welcomeModal .welcome-list {
+    gap: 6px;
+    font-size: 0.8rem;
+    line-height: 1.38;
+  }
+
+  #welcomeModal .welcome-list li {
+    padding: 7px 10px;
+  }
+
+  #welcomeModal .modal-footer-row {
+    gap: 8px;
+  }
+
+  #welcomeModal .modal-footer .btn {
+    min-height: 40px;
+    padding: 8px 12px;
+    font-size: 0.84rem;
+  }
+
   .modal-body {
     padding-bottom: 10px;
   }
 
   .summary-three-grid {
     grid-template-columns: 1fr;
-    gap: 9px;
+    gap: 8px;
   }
 
   .payment-split-card {
@@ -2257,28 +2452,28 @@ button:focus-visible {
   }
 
   .summary-module {
-    padding: 11px 12px;
-    gap: 8px;
+    padding: 10px 12px;
+    gap: 7px;
   }
 
   .wallet-hero-amount {
-    font-size: 1.52rem;
+    font-size: 1.46rem;
   }
 
   .metric-value {
-    font-size: 1.32rem;
+    font-size: 1.3rem;
   }
 
   .metric-value-secondary {
-    font-size: 1.12rem;
+    font-size: 1.1rem;
   }
 
   .wallet-mini-cell {
-    padding: 6px 8px;
+    padding: 5px 8px;
   }
 
   .wallet-mini-cell strong {
-    font-size: 0.88rem;
+    font-size: 0.86rem;
   }
 
   .budget-form-inline {
@@ -2308,16 +2503,16 @@ button:focus-visible {
 
   .main-grid {
     grid-template-columns: 1fr;
-    gap: 9px;
+    gap: 8px;
   }
 
   .left-column,
   .right-column {
-    gap: 9px;
+    gap: 8px;
   }
 
   .form-card form {
-    gap: 9px;
+    gap: 8px;
   }
 
   .form-row {
@@ -2329,7 +2524,7 @@ button:focus-visible {
     grid-template-columns: 0.92fr 1.08fr;
   }
 
-  /* 1-Tap Category Chips Visible on Mobile; Native Select Visually Hidden but Synced */
+  /* Mobile Collapsible Category Picker: Trigger Visible, 3x2 Chips Expand on Tap */
   .cat-native-select {
     position: absolute;
     width: 1px;
@@ -2337,6 +2532,10 @@ button:focus-visible {
     overflow: hidden;
     clip: rect(0, 0, 0, 0);
     pointer-events: none;
+  }
+
+  .cat-picker-trigger {
+    display: flex;
   }
 
   .category-chip-grid {
@@ -2351,17 +2550,17 @@ button:focus-visible {
 
   .form-card input,
   .form-card select {
-    height: 44px;
-    min-height: 44px;
-    padding: 8px 10px;
+    height: 42px;
+    min-height: 42px;
+    padding: 7px 10px;
     font-size: 1rem;
   }
 
   .amount-input-wrap input {
-    height: 48px;
-    min-height: 48px;
-    padding: 8px 12px 8px 30px;
-    font-size: 1.35rem;
+    height: 46px;
+    min-height: 46px;
+    padding: 7px 12px 7px 30px;
+    font-size: 1.32rem;
   }
 
   .bump-chip {
@@ -2375,34 +2574,45 @@ button:focus-visible {
   }
 
   .pill {
-    min-height: 38px;
-    padding: 6px 10px;
-    font-size: 0.9rem;
+    min-height: 36px;
+    padding: 5px 10px;
+    font-size: 0.88rem;
   }
 
   .btn {
-    min-height: 44px;
+    min-height: 42px;
   }
 
   .mini-edit-btn {
-    min-height: 36px;
-    padding: 5px 11px;
+    min-height: 34px;
+    padding: 4px 10px;
   }
 
   .btn-quick-add {
-    min-height: 36px;
-    padding: 5px 10px;
-    font-size: 0.78rem;
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 0.77rem;
   }
 
   .submit-expense-btn,
   .save-shortcut-btn {
-    min-height: 48px;
-    font-size: 0.94rem;
+    min-height: 46px;
+    font-size: 0.93rem;
   }
 
-  /* 44x44px Effective Touch Targets on Mobile */
-  .tx-action-btn,
+  /* Equalized Fixed-Size Edit & Delete Action Buttons on Transaction Rows */
+  .tx-action-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    line-height: 1;
+  }
+
   .icon-close-btn {
     width: 44px;
     height: 44px;
@@ -2419,10 +2629,20 @@ button:focus-visible {
     height: 38px;
   }
 
+  /* Screen-Fitted History Card with Fixed Header/Filters & Internal List Scrolling */
+  .history-card {
+    height: calc(100dvh - var(--header-height) - var(--bottom-nav-height) - 24px - env(safe-area-inset-bottom));
+    min-height: 220px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
   .history-header {
     flex-direction: column;
     align-items: stretch;
     gap: 8px;
+    flex-shrink: 0;
   }
 
   .filters-bar {
@@ -2449,13 +2669,23 @@ button:focus-visible {
   }
 
   .cat-bars-list,
-  .transaction-list {
+  .recent-card .transaction-list {
     max-height: none;
     overflow: visible;
     padding-right: 0;
   }
 
-  /* Bottom Tab Bar */
+  .history-card .transaction-list {
+    flex: 1;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding-right: 2px;
+  }
+
+  /* Slimmer Bottom Tab Bar (~54px + safe area) */
   .mobile-tabbar {
     position: fixed;
     left: 0;
@@ -2465,7 +2695,7 @@ button:focus-visible {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
-    padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+    padding: 3px 8px calc(3px + env(safe-area-inset-bottom));
     background: var(--bg-card);
     border-top: 1px solid var(--border-subtle);
     box-shadow: 0 -1px 8px rgba(24, 24, 27, 0.06);
@@ -2481,21 +2711,22 @@ button:focus-visible {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
-    min-height: 50px;
-    padding: 4px 2px;
+    gap: 2px;
+    min-height: 46px;
+    padding: 2px 2px;
     background: transparent;
     border: none;
     border-radius: 10px;
     color: var(--text-muted);
-    font-size: 0.74rem;
+    font-size: 0.72rem;
     font-weight: 600;
+    line-height: 1.1;
     cursor: pointer;
   }
 
   .mobile-tab svg {
-    width: 21px;
-    height: 21px;
+    width: 20px;
+    height: 20px;
     fill: none;
     stroke: currentColor;
     stroke-width: 1.85;
@@ -2509,12 +2740,12 @@ button:focus-visible {
   }
 
   .mobile-toast {
-    bottom: calc(var(--tabbar-h) + 12px + env(safe-area-inset-bottom));
+    bottom: calc(var(--bottom-nav-height) + 12px + env(safe-area-inset-bottom));
   }
 
   .recent-see-all {
     flex-shrink: 0;
-    min-height: 40px;
+    min-height: 38px;
     padding: 6px 12px;
     font-size: 0.82rem;
   }
