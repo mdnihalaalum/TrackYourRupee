@@ -118,6 +118,14 @@ const SVG_DEFS = Object.freeze({
     { t: 'path', d: 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z' }
   ],
   close: [{ t: 'path', d: 'M18 6 6 18M6 6l12 12' }],
+  sliders: [
+    { t: 'line', x1: '4', y1: '6', x2: '20', y2: '6' },
+    { t: 'circle', cx: '9', cy: '6', r: '2' },
+    { t: 'line', x1: '4', y1: '12', x2: '20', y2: '12' },
+    { t: 'circle', cx: '15', cy: '12', r: '2' },
+    { t: 'line', x1: '4', y1: '18', x2: '20', y2: '18' },
+    { t: 'circle', cx: '10', cy: '18', r: '2' }
+  ],
   arrowUp: [{ t: 'polyline', points: '18 15 12 9 6 15' }],
   arrowDown: [{ t: 'polyline', points: '6 9 12 15 18 9' }],
   chevron: [{ t: 'path', d: 'm9 6 6 6-6 6' }]
@@ -1368,6 +1376,7 @@ const upiSubGroup = document.getElementById('upiSubGroup');
 const upiTypeGroup = document.getElementById('upiTypeGroup');
 const dateInput = document.getElementById('date');
 const noteInput = document.getElementById('note');
+const formSubmitRow = document.querySelector('.form-submit-row');
 
 const historyCount = document.getElementById('historyCount');
 const searchInput = document.getElementById('searchInput');
@@ -1444,9 +1453,13 @@ function populateCategorySelects() {
 
 function setCategoryPickerOpen(isOpen) {
   if (!categoryChipGroup || !categoryToggleBtn) return;
-  categoryChipGroup.classList.toggle('is-open', Boolean(isOpen));
-  categoryChipGroup.setAttribute('aria-hidden', isOpen ? 'false' : 'true');
-  categoryToggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+  const nextOpen = Boolean(isOpen);
+  categoryChipGroup.classList.toggle('is-open', nextOpen);
+  categoryChipGroup.setAttribute('aria-hidden', nextOpen ? 'false' : 'true');
+  categoryToggleBtn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+  if (nextOpen && typeof scrollAddExpenseIntoView === 'function') {
+    scrollAddExpenseIntoView({ preferSubmitRow: true, delayMs: 220 });
+  }
 }
 
 function renderCategoryChips() {
@@ -2108,6 +2121,7 @@ onEl(saveCategoryCapsBtn, 'click', async () => {
   appData.categoryCapsUpdatedAt = Date.now();
   closeModal(categoryCapsModal);
   renderAll();
+  renderMoreList();
   await StorageService.saveData(appData);
   showAppToast('Category caps saved');
 });
@@ -2851,15 +2865,125 @@ onEl(editBudgetBtn, 'click', () => {
   }
 });
 
-function scrollAddExpenseIntoView() {
-  if (!formCard || window.innerWidth > 640) return;
-  setTimeout(() => {
-    formCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, 150);
+let addExpenseScrollTimer = null;
+let baselineViewportHeight = window.visualViewport
+  ? window.visualViewport.height
+  : window.innerHeight;
+
+function isHomeFormInputActive() {
+  const activeEl = document.activeElement;
+  if (!activeEl || !expenseForm) return false;
+  return (
+    expenseForm.contains(activeEl) &&
+    (activeEl.tagName === 'INPUT' ||
+      activeEl.tagName === 'SELECT' ||
+      activeEl.tagName === 'TEXTAREA')
+  );
 }
 
-onEl(amountInput, 'focus', scrollAddExpenseIntoView);
-onEl(noteInput, 'focus', scrollAddExpenseIntoView);
+function scrollAddExpenseIntoView(options = {}) {
+  if (!formCard || window.innerWidth > 640) return;
+  if (typeof getCurrentTab === 'function' && getCurrentTab() !== 'home') return;
+  const { preferSubmitRow = false, delayMs = 160 } = options;
+
+  clearTimeout(addExpenseScrollTimer);
+  addExpenseScrollTimer = setTimeout(() => {
+    if (!formCard || formCard.offsetParent === null) return;
+    const vv = window.visualViewport;
+    const visibleHeight = vv ? vv.height : window.innerHeight;
+    const keyboardActive =
+      document.body.classList.contains('mtab-kb-open') ||
+      document.body.classList.contains('kb-viewport-shrunk');
+    const bottomReserve = keyboardActive ? 18 : 76;
+    const safeBottom = visibleHeight - bottomReserve;
+    const safeTop = 12;
+
+    const ctaEl = formSubmitRow || formCard;
+    const ctaRect = ctaEl.getBoundingClientRect();
+    const activeEl = document.activeElement;
+    const anchorEl =
+      !preferSubmitRow && activeEl && expenseForm && expenseForm.contains(activeEl)
+        ? activeEl
+        : formCard;
+    const anchorRect = anchorEl.getBoundingClientRect();
+
+    if (ctaRect.bottom > safeBottom) {
+      const neededDown = Math.ceil(ctaRect.bottom - safeBottom);
+      const maxDownWithoutHidingAnchor = Math.max(0, Math.floor(anchorRect.top - safeTop));
+      const delta = preferSubmitRow
+        ? neededDown
+        : Math.min(neededDown, Math.max(maxDownWithoutHidingAnchor, 0));
+
+      if (delta > 4) {
+        window.scrollBy({ top: delta, behavior: 'smooth' });
+        return;
+      }
+    }
+
+    if (anchorRect.top < safeTop) {
+      window.scrollBy({ top: Math.floor(anchorRect.top - safeTop), behavior: 'smooth' });
+      return;
+    }
+
+    if (!preferSubmitRow && ctaRect.bottom > visibleHeight) {
+      ctaEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, delayMs);
+}
+
+function syncVisualViewportKeyboard() {
+  if (window.innerWidth > 640) {
+    document.body.classList.remove('kb-viewport-shrunk');
+    return;
+  }
+
+  const vv = window.visualViewport;
+  const currentHeight = vv ? vv.height : window.innerHeight;
+  const keyboardFocused =
+    typeof isKeyboardField === 'function' && isKeyboardField(document.activeElement);
+
+  if (!keyboardFocused && currentHeight > baselineViewportHeight) {
+    baselineViewportHeight = currentHeight;
+  }
+
+  const referenceHeight = Math.max(window.innerHeight || 0, baselineViewportHeight || 0);
+  const heightDrop = referenceHeight - currentHeight;
+  const isShrunk = Boolean(vv && heightDrop > 110);
+
+  document.body.classList.toggle('kb-viewport-shrunk', isShrunk);
+
+  if (getVisibleModal()) {
+    syncModalKeyboardLayout();
+    return;
+  }
+
+  if (isShrunk && isHomeFormInputActive()) {
+    scrollAddExpenseIntoView({ preferSubmitRow: false, delayMs: 80 });
+  }
+}
+
+onEl(amountInput, 'focus', () => scrollAddExpenseIntoView({ preferSubmitRow: false, delayMs: 180 }));
+onEl(dateInput, 'focus', () => scrollAddExpenseIntoView({ preferSubmitRow: false, delayMs: 180 }));
+onEl(noteInput, 'focus', () => scrollAddExpenseIntoView({ preferSubmitRow: false, delayMs: 180 }));
+onEl(expenseForm, 'focusin', (e) => {
+  const target = e.target;
+  if (!target || (target.tagName !== 'INPUT' && target.tagName !== 'SELECT' && target.tagName !== 'TEXTAREA')) {
+    return;
+  }
+  scrollAddExpenseIntoView({ preferSubmitRow: false, delayMs: 180 });
+});
+
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncVisualViewportKeyboard);
+}
+window.addEventListener('orientationchange', () => {
+  setTimeout(() => {
+    baselineViewportHeight = window.visualViewport
+      ? window.visualViewport.height
+      : window.innerHeight;
+    syncVisualViewportKeyboard();
+  }, 250);
+});
 
 onEl(scheduleReminderDrawerBtn, 'click', () => {
   if (budgetDrawer) budgetDrawer.classList.add('hidden');
@@ -4267,16 +4391,23 @@ function isKeyboardField(el) {
 }
 
 function syncKeyboardState() {
-  document.body.classList.toggle('mtab-kb-open', isKeyboardField(document.activeElement));
+  const open = isKeyboardField(document.activeElement);
+  document.body.classList.toggle('mtab-kb-open', open);
+  if (typeof syncVisualViewportKeyboard === 'function') {
+    syncVisualViewportKeyboard();
+  }
 }
 
 document.addEventListener('focusin', syncKeyboardState);
-document.addEventListener('focusout', () => setTimeout(syncKeyboardState, 0));
+document.addEventListener('focusout', () => setTimeout(syncKeyboardState, 60));
+
+let isSpendUtilitiesOpen = false;
 
 function getMoreItems() {
   const scCount = (appData.shortcuts || []).length;
   const recCount = (appData.recurring || []).length;
   const capsCount = Object.keys(appData.categoryCaps || {}).length;
+  const totalUtilitiesCount = scCount + recCount + capsCount;
   const soundOn = SoundService.isEnabled();
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const driveTag = StorageService.accessToken
@@ -4294,25 +4425,36 @@ function getMoreItems() {
       action: handleDriveSyncClick
     },
     {
-      icon: 'bolt',
-      title: 'Shortcuts',
-      desc: 'Add, edit, or quick-log saved expenses',
-      tag: String(scCount),
-      action: () => openShortcutsModal(false)
-    },
-    {
-      icon: 'repeat',
-      title: 'Monthly Fixed Bills',
-      desc: 'Rent, Wi-Fi & recurring monthly bills',
-      tag: String(recCount),
-      action: openRecurringModal
-    },
-    {
-      icon: 'gridCaps',
-      title: 'Category Monthly Caps',
-      desc: 'Set spending caps per category with alert bars',
-      tag: String(capsCount),
-      action: openCategoryCapsModal
+      id: 'spendUtilities',
+      expandable: true,
+      panelId: 'spendUtilitiesSubpanel',
+      icon: 'sliders',
+      title: 'Spend Utilities',
+      desc: 'Shortcuts, monthly fixed bills & category caps',
+      tag: totalUtilitiesCount > 0 ? String(totalUtilitiesCount) : '3 tools',
+      children: [
+        {
+          icon: 'bolt',
+          title: 'Shortcuts',
+          desc: 'Add, edit, or quick-log saved expenses',
+          tag: String(scCount),
+          action: () => openShortcutsModal(false)
+        },
+        {
+          icon: 'repeat',
+          title: 'Monthly Fixed Bills',
+          desc: 'Rent, Wi-Fi & recurring monthly bills',
+          tag: String(recCount),
+          action: openRecurringModal
+        },
+        {
+          icon: 'gridCaps',
+          title: 'Category Monthly Caps',
+          desc: 'Set spending caps per category with alert bars',
+          tag: String(capsCount),
+          action: openCategoryCapsModal
+        }
+      ]
     },
     {
       icon: 'download',
@@ -4365,6 +4507,70 @@ function renderMoreList() {
       titleChildren.push(createEl('span', { cls: 'more-tag', text: item.tag }));
     }
 
+    if (item.expandable && Array.isArray(item.children)) {
+      const expanded = Boolean(isSpendUtilitiesOpen);
+      const panelId = item.panelId || `moreSubpanel_${i}`;
+
+      const triggerBtn = createEl(
+        'button',
+        {
+          type: 'button',
+          cls: 'more-row more-row-expandable',
+          dataset: { moreIndex: i, moreExpandable: item.id || String(i) },
+          attrs: {
+            'aria-expanded': expanded ? 'true' : 'false',
+            'aria-controls': panelId
+          }
+        },
+        [
+          createEl('span', { cls: 'more-icon' }, createSvg(item.icon, '')),
+          createEl('span', { cls: 'more-text' }, [
+            createEl('span', { cls: 'more-title' }, titleChildren),
+            createEl('span', { cls: 'more-desc', text: item.desc })
+          ]),
+          createEl('span', { cls: 'more-chevron' }, createSvg('arrowDown', ''))
+        ]
+      );
+
+      const subRows = item.children.map((sub, subIdx) => {
+        const subTitleChildren = [sub.title];
+        if (sub.tag) {
+          subTitleChildren.push(createEl('span', { cls: 'more-tag', text: sub.tag }));
+        }
+        return createEl(
+          'button',
+          {
+            type: 'button',
+            cls: 'more-subrow',
+            dataset: { moreIndex: i, moreSubIndex: subIdx }
+          },
+          [
+            createEl('span', { cls: 'more-icon' }, createSvg(sub.icon, '')),
+            createEl('span', { cls: 'more-text' }, [
+              createEl('span', { cls: 'more-title' }, subTitleChildren),
+              createEl('span', { cls: 'more-desc', text: sub.desc })
+            ]),
+            createEl('span', { cls: 'more-chevron' }, createSvg('chevron', ''))
+          ]
+        );
+      });
+
+      const subPanel = createEl(
+        'div',
+        {
+          cls: `more-subpanel${expanded ? ' is-open' : ''}`,
+          attrs: {
+            id: panelId,
+            'aria-hidden': expanded ? 'false' : 'true'
+          }
+        },
+        subRows
+      );
+
+      frag.appendChild(createEl('div', { cls: 'more-group' }, [triggerBtn, subPanel]));
+      return;
+    }
+
     const row = createEl(
       'button',
       { type: 'button', cls: 'more-row', dataset: { moreIndex: i } },
@@ -4384,6 +4590,31 @@ function renderMoreList() {
 }
 
 onEl(moreList, 'click', (e) => {
+  const subRow = e.target.closest('.more-subrow');
+  if (subRow) {
+    const items = getMoreItems();
+    const parentItem = items[Number(subRow.dataset.moreIndex)];
+    const subItem =
+      parentItem && Array.isArray(parentItem.children)
+        ? parentItem.children[Number(subRow.dataset.moreSubIndex)]
+        : null;
+    if (subItem && subItem.action) subItem.action();
+    return;
+  }
+
+  const expandBtn = e.target.closest('.more-row-expandable');
+  if (expandBtn) {
+    isSpendUtilitiesOpen = !isSpendUtilitiesOpen;
+    expandBtn.setAttribute('aria-expanded', isSpendUtilitiesOpen ? 'true' : 'false');
+    const panelId = expandBtn.getAttribute('aria-controls');
+    const subPanel = panelId ? document.getElementById(panelId) : null;
+    if (subPanel) {
+      subPanel.classList.toggle('is-open', isSpendUtilitiesOpen);
+      subPanel.setAttribute('aria-hidden', isSpendUtilitiesOpen ? 'false' : 'true');
+    }
+    return;
+  }
+
   const row = e.target.closest('.more-row');
   if (!row) return;
   const items = getMoreItems();

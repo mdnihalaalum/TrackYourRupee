@@ -1,4 +1,4 @@
-/* TrackYourRupee v5.1 — Warm-Paper & Matte Charcoal Daily Spend Log Theme */
+/* TrackYourRupee v5.2 — Warm-Paper & Matte Charcoal Daily Spend Log Theme */
 :root {
   --bg-page: #f6f5f2;
   --bg-card: #ffffff;
@@ -110,7 +110,9 @@ select,
 .bump-chip,
 .cat-chip,
 .cat-picker-trigger,
-.header-util-pill {
+.header-util-pill,
+.more-row,
+.more-subrow {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -473,6 +475,22 @@ select,
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Header Tagline Pill shown in right-hand slot on More tab */
+.header-tagline-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .month-picker-wrap {
@@ -988,11 +1006,11 @@ select,
   min-width: 0;
 }
 
-/* Form Elements */
+/* Form Elements (Slightly Compacted Add Expense Spacing) */
 form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .form-row {
@@ -1004,7 +1022,7 @@ form {
 .form-group {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 4px;
 }
 
 .form-row > .form-group {
@@ -1018,7 +1036,7 @@ form {
 }
 
 label {
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   color: var(--text-muted);
   font-weight: 600;
 }
@@ -1029,8 +1047,8 @@ select {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
   color: var(--text-primary);
-  padding: 10px 12px;
-  font-size: 0.94rem;
+  padding: 9px 11px;
+  font-size: 0.93rem;
   outline: none;
   transition: border-color 0.16s ease, background-color 0.16s ease;
   color-scheme: var(--scheme);
@@ -1058,8 +1076,8 @@ button:focus-visible {
 
 .currency-prefix {
   position: absolute;
-  left: 13px;
-  font-size: 1.25rem;
+  left: 12px;
+  font-size: 1.2rem;
   font-weight: 700;
   color: var(--text-muted);
   pointer-events: none;
@@ -1067,22 +1085,22 @@ button:focus-visible {
 
 .amount-input-wrap input {
   width: 100%;
-  padding: 11px 14px 11px 32px;
-  font-size: 1.38rem;
+  padding: 8px 13px 8px 30px;
+  font-size: 1.32rem;
   font-weight: 700;
   letter-spacing: -0.02em;
-  height: 50px;
+  height: 46px;
 }
 
 /* Focus-Only Quick Rupee Bumps + Live Safe-Spend Impact Preview Bar */
 .amount-assist-bar {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   max-height: 0;
   opacity: 0;
   margin-top: 0;
-  padding: 0 10px;
+  padding: 0 9px;
   border: 0 solid var(--border-subtle);
   border-radius: var(--radius-md);
   background: var(--bg-elevated);
@@ -1092,10 +1110,10 @@ button:focus-visible {
 }
 
 .amount-assist-bar.is-open {
-  max-height: 112px;
+  max-height: 104px;
   opacity: 1;
-  margin-top: 6px;
-  padding: 8px 10px;
+  margin-top: 5px;
+  padding: 6px 9px;
   border-width: 1px;
   pointer-events: auto;
 }
@@ -1103,16 +1121,16 @@ button:focus-visible {
 .amount-bump-row {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
 }
 
 .bump-chip {
-  height: 34px;
+  height: 31px;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-card);
   color: var(--text-primary);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease;
@@ -1138,10 +1156,10 @@ button:focus-visible {
 }
 
 .safe-spend-preview {
-  font-size: 0.77rem;
+  font-size: 0.75rem;
   font-weight: 600;
   color: var(--accent-primary);
-  line-height: 1.3;
+  line-height: 1.28;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1167,13 +1185,13 @@ button:focus-visible {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  min-height: 44px;
-  padding: 8px 12px;
+  min-height: 40px;
+  padding: 6px 11px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 0.96rem;
+  font-size: 0.94rem;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -1204,7 +1222,7 @@ button:focus-visible {
 .category-chip-grid {
   display: none;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
+  gap: 5px;
   max-height: 0;
   opacity: 0;
   margin-top: 0;
@@ -1214,9 +1232,9 @@ button:focus-visible {
 }
 
 .category-chip-grid.is-open {
-  max-height: 110px;
+  max-height: 100px;
   opacity: 1;
-  margin-top: 6px;
+  margin-top: 5px;
   pointer-events: auto;
 }
 
@@ -1225,13 +1243,13 @@ button:focus-visible {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 38px;
-  padding: 5px 8px;
+  min-height: 36px;
+  padding: 4px 7px;
   border-radius: 9px;
   border: 1px solid var(--border-subtle);
   background: var(--bg-elevated);
   color: var(--text-primary);
-  font-size: 0.83rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
@@ -1255,9 +1273,9 @@ button:focus-visible {
 .pill-group {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
+  gap: 5px;
   background: var(--bg-well);
-  padding: 4px;
+  padding: 3px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
 }
@@ -1266,9 +1284,9 @@ button:focus-visible {
   background: transparent;
   border: 1px solid transparent;
   color: var(--text-muted);
-  padding: 8px 12px;
+  padding: 6px 10px;
   border-radius: 7px;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.16s ease;
@@ -1284,7 +1302,7 @@ button:focus-visible {
 .upi-sub-box {
   background: var(--bg-elevated);
   border: 1px dashed var(--border-strong);
-  padding: 9px;
+  padding: 8px;
   border-radius: var(--radius-md);
   animation: fadeIn 0.16s ease;
 }
@@ -1359,8 +1377,8 @@ button:focus-visible {
 }
 
 .btn-quick-add {
-  padding: 6px 11px;
-  font-size: 0.78rem;
+  padding: 5px 10px;
+  font-size: 0.77rem;
   background: var(--bg-elevated);
   color: var(--text-primary);
   border: 1px solid var(--border-subtle);
@@ -1382,18 +1400,18 @@ button:focus-visible {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 8px;
-  margin-top: 2px;
+  margin-top: 1px;
 }
 
 .submit-expense-btn {
-  min-height: 46px;
-  padding: 10px 14px;
-  font-size: 0.94rem;
+  min-height: 44px;
+  padding: 9px 14px;
+  font-size: 0.93rem;
 }
 
 .save-shortcut-btn {
-  min-height: 46px;
-  padding: 10px 14px;
+  min-height: 44px;
+  padding: 9px 14px;
 }
 
 /* Status Progress Strip */
@@ -2007,11 +2025,16 @@ button:focus-visible {
   margin-top: 4px;
 }
 
-/* Action Hub Rows (Used in Desktop Hub Modals & Mobile More Tab) */
+/* Action Hub Rows & Expandable Spend Utilities Sub-Panel */
 .more-list {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.more-group {
+  display: flex;
+  flex-direction: column;
 }
 
 .more-row {
@@ -2020,8 +2043,8 @@ button:focus-visible {
   align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 60px;
-  padding: 10px 12px;
+  min-height: 58px;
+  padding: 9px 12px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
@@ -2033,6 +2056,11 @@ button:focus-visible {
 
 .more-row:hover {
   border-color: var(--accent-primary);
+}
+
+.more-row-expandable[aria-expanded="true"] {
+  border-color: var(--accent-primary-border);
+  background: var(--bg-card);
 }
 
 .more-icon {
@@ -2092,6 +2120,76 @@ button:focus-visible {
 .more-chevron {
   display: flex;
   color: var(--text-muted);
+  transition: transform 0.18s ease, color 0.18s ease;
+}
+
+.more-row-expandable[aria-expanded="true"] .more-chevron {
+  transform: rotate(180deg);
+  color: var(--accent-primary);
+}
+
+.more-subpanel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 0;
+  opacity: 0;
+  margin-top: 0;
+  margin-left: 14px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border-subtle);
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-height 0.22s ease, opacity 0.18s ease, margin-top 0.2s ease;
+}
+
+.more-subpanel.is-open {
+  max-height: 280px;
+  opacity: 1;
+  margin-top: 7px;
+  pointer-events: auto;
+}
+
+.more-subrow {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 10px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.more-subrow:hover {
+  border-color: var(--accent-primary);
+  background: var(--bg-elevated);
+}
+
+.more-subrow .more-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+}
+
+.more-subrow .more-icon svg,
+.more-subrow .more-chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+.more-subrow .more-title {
+  font-size: 0.87rem;
+}
+
+.more-subrow .more-desc {
+  font-size: 0.74rem;
 }
 
 /* Developer & Copyright Footer */
@@ -2276,12 +2374,22 @@ button:focus-visible {
   }
 
   body {
-    padding: 8px 10px calc(var(--bottom-nav-height) + 16px + env(safe-area-inset-bottom));
+    padding: 8px 10px calc(var(--bottom-nav-height, 56px) + 56px + env(safe-area-inset-bottom));
     overflow-x: hidden;
   }
 
+  body[data-mobile-tab="home"] {
+    padding-bottom: calc(var(--bottom-nav-height, 56px) + 56px + env(safe-area-inset-bottom));
+  }
+
+  /* Extra scroll clearance while mobile virtual keyboard is open (zero inline styles) */
+  body.mtab-kb-open,
+  body.kb-viewport-shrunk {
+    padding-bottom: calc(var(--bottom-nav-height, 56px) + 180px + env(safe-area-inset-bottom));
+  }
+
   body[data-mobile-tab="transactions"] {
-    padding-bottom: calc(var(--bottom-nav-height) + 8px + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--bottom-nav-height, 56px) + 8px + env(safe-area-inset-bottom));
   }
 
   .app-shell {
@@ -2311,7 +2419,7 @@ button:focus-visible {
 
   /* Compact Mobile Header + Full-Width Month Dropdown + Slim Quick Controls */
   .topbar {
-    gap: 7px;
+    gap: 6px;
     padding: 8px 10px;
     border-radius: 13px;
   }
@@ -2325,13 +2433,18 @@ button:focus-visible {
 
   .topbar-actions {
     flex-wrap: nowrap;
-    flex-shrink: 0;
+    flex-shrink: 1;
+    min-width: 0;
   }
 
   .brand {
     gap: 6px;
-    min-width: 0;
-    flex: 1 1 auto;
+    flex-shrink: 0;
+  }
+
+  .brand-copy,
+  .brand-title-row {
+    flex-shrink: 0;
   }
 
   .brand-logo {
@@ -2340,9 +2453,10 @@ button:focus-visible {
   }
 
   .brand h1 {
-    font-size: clamp(0.9rem, 4vw, 1rem);
+    font-size: clamp(0.88rem, 3.8vw, 0.98rem);
     line-height: 1.2;
     white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .brand .subtitle {
@@ -2352,16 +2466,16 @@ button:focus-visible {
   .month-picker-wrap {
     position: relative;
     height: 34px;
-    padding: 3px 8px;
+    padding: 3px 7px;
     border-radius: 9px;
-    gap: 5px;
+    gap: 4px;
     flex-shrink: 0;
   }
 
   /* Wide enough so "December 2026" never truncates; 16px prevents iOS Safari zoom */
   .month-picker-wrap input[type="month"] {
     width: auto;
-    min-width: 146px;
+    min-width: 136px;
     padding: 0;
     font-size: 16px;
     line-height: 1.1;
@@ -2511,13 +2625,26 @@ button:focus-visible {
     gap: 8px;
   }
 
+  /* Compact Add Expense Card (~20px tighter vertically on mobile) */
+  .form-card {
+    padding: 9px 11px;
+  }
+
+  .form-card-header {
+    margin-bottom: 6px;
+  }
+
   .form-card form {
-    gap: 8px;
+    gap: 6px;
+  }
+
+  .form-card .form-group {
+    gap: 3px;
   }
 
   .form-row {
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: 7px;
   }
 
   .form-row-date-note {
@@ -2536,10 +2663,18 @@ button:focus-visible {
 
   .cat-picker-trigger {
     display: flex;
+    min-height: 38px;
+    padding: 5px 10px;
+    font-size: 0.92rem;
   }
 
   .category-chip-grid {
     display: grid;
+  }
+
+  .cat-chip {
+    min-height: 35px;
+    padding: 4px 6px;
   }
 
   input,
@@ -2550,33 +2685,38 @@ button:focus-visible {
 
   .form-card input,
   .form-card select {
-    height: 42px;
-    min-height: 42px;
-    padding: 7px 10px;
+    height: 39px;
+    min-height: 39px;
+    padding: 6px 9px;
     font-size: 1rem;
   }
 
   .amount-input-wrap input {
-    height: 46px;
-    min-height: 46px;
-    padding: 7px 12px 7px 30px;
-    font-size: 1.32rem;
+    height: 42px;
+    min-height: 42px;
+    padding: 6px 11px 6px 28px;
+    font-size: 1.26rem;
+  }
+
+  .amount-assist-bar.is-open {
+    margin-top: 4px;
+    padding: 5px 8px;
   }
 
   .bump-chip {
-    height: 36px;
-    font-size: 0.81rem;
+    height: 32px;
+    font-size: 0.79rem;
   }
 
   .pill-group {
-    padding: 3px;
+    padding: 2px;
     gap: 4px;
   }
 
   .pill {
-    min-height: 36px;
-    padding: 5px 10px;
-    font-size: 0.88rem;
+    min-height: 33px;
+    padding: 4px 8px;
+    font-size: 0.86rem;
   }
 
   .btn {
@@ -2589,15 +2729,16 @@ button:focus-visible {
   }
 
   .btn-quick-add {
-    min-height: 34px;
-    padding: 4px 10px;
-    font-size: 0.77rem;
+    min-height: 32px;
+    padding: 3px 9px;
+    font-size: 0.75rem;
   }
 
   .submit-expense-btn,
   .save-shortcut-btn {
-    min-height: 46px;
-    font-size: 0.93rem;
+    min-height: 43px;
+    padding: 8px 12px;
+    font-size: 0.91rem;
   }
 
   /* Equalized Fixed-Size Edit & Delete Action Buttons on Transaction Rows */
@@ -2766,5 +2907,60 @@ button:focus-visible {
   .modal-header h2 {
     font-size: clamp(0.98rem, 4.1vw, 1.12rem);
     white-space: nowrap;
+  }
+}
+
+/* Narrow Phone Header Protection (<= 430px): Never Clip "e" in TrackYourRupee */
+@media (max-width: 430px) {
+  .topbar {
+    padding: 7px 8px;
+  }
+
+  .topbar-main-row {
+    gap: 6px;
+  }
+
+  .brand {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .brand-logo {
+    width: 19px;
+    height: 19px;
+  }
+
+  .brand-title-row {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .brand h1 {
+    font-size: 0.88rem;
+    letter-spacing: -0.025em;
+    flex-shrink: 0;
+  }
+
+  .mobile-sync-dot {
+    width: 7px;
+    height: 7px;
+    flex-shrink: 0;
+  }
+
+  .month-picker-wrap {
+    padding: 2px 6px;
+    gap: 3px;
+    height: 32px;
+  }
+
+  .custom-cal-icon,
+  .custom-cal-icon svg {
+    width: 14px;
+    height: 14px;
+  }
+
+  .month-picker-wrap input[type="month"] {
+    min-width: 124px;
+    font-size: 16px;
   }
 }
