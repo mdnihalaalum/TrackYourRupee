@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" id="metaThemeLight" media="(prefers-color-scheme: light)" content="#f6f5f2" />
-  <meta name="theme-color" id="metaThemeDark" media="(prefers-color-scheme: dark)" content="#111214" />
+  <meta name="theme-color" id="metaThemeLight" media="(prefers-color-scheme: light)" content="#f3f1ec" />
+  <meta name="theme-color" id="metaThemeDark" media="(prefers-color-scheme: dark)" content="#0e1013" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://cloud.umami.is; style-src 'self' https://fonts.googleapis.com 'sha256-88QphsXJQuXK9xXR175ZSMzpaq6SwzJ9u3QQ+G2wig='; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://accounts.google.com https://www.googleapis.com https://cloud.umami.is; frame-src https://accounts.google.com; form-action 'self'; object-src 'none'; base-uri 'self';" />
-  <title>TrackYourRupee • Daily Spend Log</title>
+  <title>TrackYourRupee &bull; Daily Spend Log</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23047857'/%3E%3Cstop offset='100%25' stop-color='%230f766e'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect x='2' y='6' width='28' height='21' rx='6' fill='url(%23g)'/%3E%3Cpath d='M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2' fill='none' stroke='%23047857' stroke-width='2.2'/%3E%3Crect x='21' y='13' width='9' height='7' rx='2.5' fill='%23ffffff' fill-opacity='0.22'/%3E%3Ccircle cx='24.5' cy='16.5' r='1.3' fill='%23ffffff'/%3E%3Cpath d='M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='2' y='6' width='28' height='21' rx='6' fill='%230f6b4a'/%3E%3Cpath d='M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2' fill='none' stroke='%230f6b4a' stroke-width='2.2'/%3E%3Crect x='21' y='13' width='9' height='7' rx='2.5' fill='%23ffffff' fill-opacity='0.22'/%3E%3Ccircle cx='24.5' cy='16.5' r='1.3' fill='%23ffffff'/%3E%3Cpath d='M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -28,7 +28,7 @@
       <div class="modal-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 32 32"><defs><linearGradient id="brandGrad1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#047857"/><stop offset="100%" stop-color="#0f766e"/></linearGradient></defs><rect x="2" y="6" width="28" height="21" rx="6" fill="url(#brandGrad1)"/><path d="M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2" fill="none" stroke="#047857" stroke-width="2.2"/><rect x="21" y="13" width="9" height="7" rx="2.5" fill="#ffffff" fill-opacity="0.22"/><circle cx="24.5" cy="16.5" r="1.3" fill="#ffffff"/><path d="M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 32 32"><rect x="2" y="6" width="28" height="21" rx="6" fill="#0f6b4a"/><path d="M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2" fill="none" stroke="#0f6b4a" stroke-width="2.2"/><rect x="21" y="13" width="9" height="7" rx="2.5" fill="#ffffff" fill-opacity="0.22"/><circle cx="24.5" cy="16.5" r="1.3" fill="#ffffff"/><path d="M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
           <div>
             <h2 id="welcomeTitle">Welcome to TrackYourRupee</h2>
@@ -39,24 +39,24 @@
       <div class="modal-body">
         <ul class="welcome-list">
           <li>
-            <strong>1. About TrackYourRupee:</strong><br />
-            A fast daily spend log for managing your monthly allowance, per-category caps, and daily spending across <strong>Cash</strong>, <strong>UPI Lite</strong>, and <strong>UPI Bank</strong> with automatic monthly rollover.
+            <strong>1. About TrackYourRupee</strong>
+            <p>A fast daily spend log for managing your monthly allowance, per-category caps, and daily spending across <strong>Cash</strong>, <strong>UPI Lite</strong>, and <strong>UPI Bank</strong> with automatic monthly rollover.</p>
           </li>
           <li>
-            <strong>2. Local Storage &amp; Backups:</strong><br />
-            Data stays saved on your device for instant offline use. Export full <code>.json</code> snapshots or spreadsheet <code>.csv</code> files anytime. Connecting <strong>Google Drive</strong> syncs only one private <code>expense.json</code> file.
+            <strong>2. Local Storage &amp; Backups</strong>
+            <p>Data stays saved on your device for instant offline use. Export full <code>.json</code> snapshots or spreadsheet <code>.csv</code> files anytime. Connecting <strong>Google Drive</strong> syncs only one private <code>expense.json</code> file.</p>
           </li>
           <li>
-            <strong>3. Privacy First:</strong><br />
-            No backend database collects your financial entries—records stay on your device and your own Google Drive. <em>Tip: Export a JSON backup before clearing browser site data.</em>
+            <strong>3. Privacy First</strong>
+            <p>No backend database collects your financial entries&mdash;records stay on your device and your own Google Drive. <em>Tip: Export a JSON backup before clearing browser site data.</em></p>
           </li>
           <li>
-            <strong>4. Sound Feedback:</strong><br />
-            Subtle local audio cues play when adding allowance, logging expenses, or crossing budget thresholds. Toggle sound below or in the header anytime.
+            <strong>4. Sound Feedback</strong>
+            <p>Subtle local audio cues play when adding allowance, logging expenses, or crossing budget thresholds. Toggle sound below or in the header anytime.</p>
           </li>
           <li id="systemHealthPanel">
-            <strong>5. App Status &amp; Diagnostics:</strong><br />
-            <span class="muted-text" id="diagnosticReadout">Checking storage and offline status...</span>
+            <strong>5. App Status &amp; Diagnostics</strong>
+            <p class="muted-text" id="diagnosticReadout">Checking storage and offline status...</p>
           </li>
         </ul>
       </div>
@@ -74,10 +74,11 @@
   <!-- Smart Monthly Budget & Recurring Bills Prompt Modal -->
   <div class="modal-backdrop hidden" id="budgetPromptModal" role="dialog" aria-modal="true" aria-labelledby="budgetPromptTitle">
     <div class="modal-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
       <div class="modal-header">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 32 32"><defs><linearGradient id="brandGrad2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#047857"/><stop offset="100%" stop-color="#0f766e"/></linearGradient></defs><rect x="2" y="6" width="28" height="21" rx="6" fill="url(#brandGrad2)"/><path d="M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2" fill="none" stroke="#047857" stroke-width="2.2"/><rect x="21" y="13" width="9" height="7" rx="2.5" fill="#ffffff" fill-opacity="0.22"/><circle cx="24.5" cy="16.5" r="1.3" fill="#ffffff"/><path d="M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 32 32"><rect x="2" y="6" width="28" height="21" rx="6" fill="#0f6b4a"/><path d="M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2" fill="none" stroke="#0f6b4a" stroke-width="2.2"/><rect x="21" y="13" width="9" height="7" rx="2.5" fill="#ffffff" fill-opacity="0.22"/><circle cx="24.5" cy="16.5" r="1.3" fill="#ffffff"/><path d="M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
           <div>
             <h2 id="budgetPromptTitle">Set Monthly Budget</h2>
@@ -130,14 +131,15 @@
   <!-- Edit Existing Transaction Modal -->
   <div class="modal-backdrop hidden" id="editTxModal" role="dialog" aria-modal="true" aria-labelledby="editTxTitle">
     <div class="modal-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
-          <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span class="modal-icon-badge" aria-hidden="true">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
           </span>
           <div>
             <h2 id="editTxTitle">Edit Transaction</h2>
-            <p class="subtitle">Update details without losing history order</p>
+            <p class="subtitle">Adjust details, date, or time</p>
           </div>
         </div>
         <button type="button" class="icon-close-btn" id="closeEditTxBtn" aria-label="Close edit dialog">
@@ -145,7 +147,7 @@
         </button>
       </div>
       <div class="modal-body">
-        <form id="editTxForm" autocomplete="off">
+        <form id="editTxForm" class="modular-form" autocomplete="off">
           <div class="form-row">
             <div class="form-group">
               <label for="editTxAmount">Amount (₹)</label>
@@ -160,8 +162,8 @@
             <label for="editTxMode">Payment Mode</label>
             <select id="editTxMode" required>
               <option value="Cash">Cash</option>
-              <option value="UPI Lite">UPI • Lite</option>
-              <option value="Bank Account">UPI • Bank</option>
+              <option value="UPI Lite">UPI &bull; Lite</option>
+              <option value="Bank Account">UPI &bull; Bank</option>
             </select>
           </div>
           <div class="form-row edit-tx-datetime-row">
@@ -190,10 +192,11 @@
   <!-- Per-Category Monthly Spending Caps Modal -->
   <div class="modal-backdrop hidden" id="categoryCapsModal" role="dialog" aria-modal="true" aria-labelledby="categoryCapsTitle">
     <div class="modal-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
-          <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
+          <span class="modal-icon-badge" aria-hidden="true">
+            <svg class="ui-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
           </span>
           <div>
             <h2 id="categoryCapsTitle">Category Monthly Caps</h2>
@@ -217,10 +220,11 @@
   <!-- Quick Add & Manage Shortcuts Modal -->
   <div class="modal-backdrop hidden" id="shortcutsModal" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
     <div class="modal-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
-          <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span class="modal-icon-badge" aria-hidden="true">
+            <svg class="ui-svg" viewBox="0 0 24 24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
           </span>
           <div>
             <h2 id="shortcutsModalTitle">Quick Add Shortcuts</h2>
@@ -264,8 +268,8 @@
               <label for="scMode">Payment Mode</label>
               <select id="scMode">
                 <option value="Cash">Cash</option>
-                <option value="UPI Lite">UPI • Lite</option>
-                <option value="Bank Account">UPI • Bank</option>
+                <option value="UPI Lite">UPI &bull; Lite</option>
+                <option value="Bank Account">UPI &bull; Bank</option>
               </select>
             </div>
             <div class="form-group">
@@ -290,10 +294,11 @@
   <!-- Monthly Fixed / Recurring Expenses Manager Modal -->
   <div class="modal-backdrop hidden" id="recurringModal" role="dialog" aria-modal="true" aria-labelledby="recurringModalTitle">
     <div class="modal-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
-          <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          <span class="modal-icon-badge" aria-hidden="true">
+            <svg class="ui-svg" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
           </span>
           <div>
             <h2 id="recurringModalTitle">Monthly Fixed Bills</h2>
@@ -324,8 +329,8 @@
             <div class="form-group">
               <label for="recMode">Payment Mode</label>
               <select id="recMode">
-                <option value="Bank Account">UPI • Bank</option>
-                <option value="UPI Lite">UPI • Lite</option>
+                <option value="Bank Account">UPI &bull; Bank</option>
+                <option value="UPI Lite">UPI &bull; Lite</option>
                 <option value="Cash">Cash</option>
               </select>
             </div>
@@ -349,13 +354,14 @@
     </div>
   </div>
 
-  <!-- Bills & Category Caps Hub Modal (Desktop Topbar Merged Button) -->
+  <!-- Bills & Category Caps Hub Modal (Desktop Topbar) -->
   <div class="modal-backdrop hidden" id="planCapsHubModal" role="dialog" aria-modal="true" aria-labelledby="planCapsHubTitle">
     <div class="modal-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
-          <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
+          <span class="modal-icon-badge" aria-hidden="true">
+            <svg class="ui-svg" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 17.5h7M17.5 14v7"/></svg>
           </span>
           <div>
             <h2 id="planCapsHubTitle">Monthly Bills &amp; Category Caps</h2>
@@ -400,13 +406,14 @@
     </div>
   </div>
 
-  <!-- Backup & Restore Hub Modal (Mobile More Merged Button) -->
+  <!-- Backup & Restore Hub Modal -->
   <div class="modal-backdrop hidden" id="backupHubModal" role="dialog" aria-modal="true" aria-labelledby="backupHubTitle">
     <div class="modal-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
-          <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#156544" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span class="modal-icon-badge" aria-hidden="true">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </span>
           <div>
             <h2 id="backupHubTitle">Backup &amp; Restore</h2>
@@ -478,13 +485,14 @@
   <!-- Fun Edition Public Volume & Own-Risk Warning Modal -->
   <div class="modal-backdrop hidden" id="funEditionModal" role="dialog" aria-modal="true" aria-labelledby="funEditionTitle">
     <div class="modal-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
       <div class="modal-header shortcuts-modal-header">
         <div class="brand">
-          <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none" stroke="#a15c07" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 22 20 2 20"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8" fill="#a15c07"/></svg>
+          <span class="modal-icon-badge modal-icon-warn" aria-hidden="true">
+            <svg class="ui-svg" viewBox="0 0 24 24"><polygon points="12 2 22 20 2 20"/><line x1="12" y1="9" x2="12" y2="13"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
           </span>
           <div>
-            <h2 id="funEditionTitle">Notice — Fun Audio Edition</h2>
+            <h2 id="funEditionTitle">Notice &mdash; Fun Audio Edition</h2>
             <p class="subtitle">Check device media volume before switching</p>
           </div>
         </div>
@@ -495,12 +503,12 @@
       <div class="modal-body">
         <ul class="welcome-list">
           <li>
-            <strong>Audio Volume Notice:</strong><br />
-            The Fun Edition plays loud reaction sound clips whenever expenses are logged. Lower your media volume or connect earphones in classrooms, libraries, or shared spaces.
+            <strong>Audio Volume Notice</strong>
+            <p>The Fun Edition plays loud reaction sound clips whenever expenses are logged. Lower your media volume or connect earphones in classrooms, libraries, or shared spaces.</p>
           </li>
           <li>
-            <strong>External Edition Notice:</strong><br />
-            You are opening the separate Fun Audio Edition in a new browser tab. Continue at your own discretion.
+            <strong>External Edition Notice</strong>
+            <p>You are opening the separate Fun Audio Edition in a new browser tab. Continue at your own discretion.</p>
           </li>
         </ul>
       </div>
@@ -517,7 +525,7 @@
       <div class="topbar-main-row">
         <div class="brand">
           <span class="brand-logo" aria-hidden="true">
-            <svg viewBox="0 0 32 32"><defs><linearGradient id="brandGradMain" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#047857"/><stop offset="100%" stop-color="#0f766e"/></linearGradient></defs><rect x="2" y="6" width="28" height="21" rx="6" fill="url(#brandGradMain)"/><path d="M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2" fill="none" stroke="#047857" stroke-width="2.2"/><rect x="21" y="13" width="9" height="7" rx="2.5" fill="#ffffff" fill-opacity="0.22"/><circle cx="24.5" cy="16.5" r="1.3" fill="#ffffff"/><path d="M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg viewBox="0 0 32 32"><rect x="2" y="6" width="28" height="21" rx="6" fill="#0f6b4a"/><path d="M6 6V4.5A2.5 2.5 0 0 1 8.5 2H23a2 2 0 0 1 2 2v2" fill="none" stroke="#0f6b4a" stroke-width="2.2"/><rect x="21" y="13" width="9" height="7" rx="2.5" fill="#ffffff" fill-opacity="0.22"/><circle cx="24.5" cy="16.5" r="1.3" fill="#ffffff"/><path d="M9 11.5h7M9 14.8h7M13.5 11.5c1.8 0 2.5 1.1 2.5 2.3 0 1.4-1.1 2.4-2.8 2.4H9.5l5.8 5.3" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </span>
           <div class="brand-copy">
             <div class="brand-title-row">
@@ -541,6 +549,7 @@
           </div>
           <span class="header-tagline-pill mobile-only" data-mtab="more">Daily Spend Log</span>
           <span class="storage-badge desktop-only" id="storageStatus">Saved on Device</span>
+          <span class="topbar-divider desktop-only" aria-hidden="true"></span>
           <button type="button" class="btn btn-drive desktop-only" id="driveAuthBtn">Backup to Drive</button>
           <button type="button" class="btn btn-secondary btn-icon-label desktop-only" id="headerShortcutsBtn" title="Manage Quick Add Shortcuts">
             <svg class="ui-svg" viewBox="0 0 24 24" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
@@ -559,7 +568,7 @@
         </div>
       </div>
 
-      <!-- Mobile Home Slim Quick Controls (Synced with More tab & Desktop header) -->
+      <!-- Mobile Home Slim Quick Controls -->
       <div class="mobile-header-utils mobile-only" data-mtab="home" role="group" aria-label="Quick controls">
         <button type="button" class="header-util-pill util-drive" id="mobileDriveBtn">
           <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
@@ -599,6 +608,12 @@
           </div>
         </div>
 
+        <div class="budget-progress-wrap">
+          <div class="bar-track">
+            <div class="bar-fill status-green w-0" id="budgetBarFill"></div>
+          </div>
+        </div>
+
         <div class="wallet-mini-strip">
           <div class="wallet-mini-cell">
             <span class="metric-label">Budget</span>
@@ -615,15 +630,9 @@
           </button>
         </div>
 
-        <div class="budget-progress-wrap">
-          <div class="bar-track">
-            <div class="bar-fill status-green w-0" id="budgetBarFill"></div>
-          </div>
-        </div>
-
         <div class="wallet-nudge-strip hidden" id="walletBudgetNudge">
           <button type="button" class="wallet-nudge-action" id="walletNudgeSetBtn">
-            <span id="walletNudgeText">No allowance added yet — Set now</span>
+            <span id="walletNudgeText">No allowance added yet &mdash; Set now</span>
           </button>
           <button type="button" class="reminder-del-btn" id="dismissWalletNudgeBtn" title="Dismiss notice" aria-label="Dismiss allowance notice">
             <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
@@ -679,11 +688,11 @@
             <strong id="cashTotal">₹0</strong>
           </div>
           <div class="split-item">
-            <span class="split-tag tag-lite">UPI • Lite</span>
+            <span class="split-tag tag-lite">UPI &bull; Lite</span>
             <strong id="upiLiteTotal">₹0</strong>
           </div>
           <div class="split-item">
-            <span class="split-tag tag-bank">UPI • Bank</span>
+            <span class="split-tag tag-bank">UPI &bull; Bank</span>
             <strong id="upiBankTotal">₹0</strong>
           </div>
         </div>
@@ -726,7 +735,7 @@
               </button>
             </div>
           </div>
-          <form id="expenseForm" autocomplete="off">
+          <form id="expenseForm" class="modular-form" autocomplete="off">
             <!-- Hero Amount Input + Contextual Focus-Only Assist Bar -->
             <div class="form-group amount-hero-group">
               <label for="amount">Amount</label>
@@ -735,7 +744,7 @@
                 <input type="number" id="amount" placeholder="0" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="next" required />
               </div>
 
-              <!-- Focus-Only Quick Rupee Bumps + Live Safe-Spend Impact Preview (0px when unfocused) -->
+              <!-- Focus-Only Quick Rupee Bumps + Live Safe-Spend Impact Preview -->
               <div class="amount-assist-bar" id="amountAssistBar" aria-hidden="true">
                 <div class="amount-bump-row" role="group" aria-label="Quick rupee amounts">
                   <button type="button" class="bump-chip" data-bump="10">+10</button>
@@ -781,7 +790,7 @@
               </div>
             </div>
 
-            <!-- Inline Date + Note Row -->
+            <!-- Inline Date + Note Row (No extra time input on Home) -->
             <div class="form-row form-row-date-note">
               <div class="form-group">
                 <label for="date">Date</label>
@@ -827,7 +836,7 @@
           </div>
         </section>
 
-        <!-- Category Breakdown Module (With Category Caps) -->
+        <!-- Category Breakdown Module -->
         <section class="card breakdown-card" id="breakdownCard" data-mtab="insights">
           <div class="card-header">
             <div>
@@ -870,8 +879,8 @@
               <select id="filterPayment" aria-label="Filter by payment mode">
                 <option value="ALL">All Modes</option>
                 <option value="Cash">Cash</option>
-                <option value="UPI Lite">UPI • Lite</option>
-                <option value="Bank Account">UPI • Bank</option>
+                <option value="UPI Lite">UPI &bull; Lite</option>
+                <option value="Bank Account">UPI &bull; Bank</option>
               </select>
             </div>
           </div>
@@ -883,10 +892,13 @@
       </div>
     </main>
 
-    <!-- Phone only: More tab -->
+    <!-- Phone only: More tab (Spend Utilities accordion rendered inside #moreList) -->
     <section class="card more-card mobile-only" data-mtab="more">
       <div class="card-header">
-        <h3>Tools, Sync &amp; Preferences</h3>
+        <div>
+          <h3>Tools, Sync &amp; Preferences</h3>
+          <p class="muted-text">Manage utilities, backups, and appearance</p>
+        </div>
       </div>
       <div id="moreList" class="more-list"></div>
     </section>

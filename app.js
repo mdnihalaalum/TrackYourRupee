@@ -355,21 +355,23 @@ function buildEpochFromDateAndTime(isoDate, rawTime12, fallbackEpoch = null) {
 
 function getTxSortTimestamp(tx) {
   if (!tx || typeof tx !== 'object') return 0;
-  if (typeof tx.timestamp === 'number' && Number.isFinite(tx.timestamp) && tx.timestamp > 0) {
-    return tx.timestamp;
+  const rawTs = Number(tx.timestamp) || 0;
+  if (Number.isFinite(rawTs) && rawTs > 0) {
+    return rawTs;
   }
   if (tx.time) {
     const derived = buildEpochFromDateAndTime(tx.date, tx.time, 0);
     if (derived > 0) return derived;
   }
-  return normalizeId(tx.id) || 0;
+  return 0;
 }
 
 function compareTransactionsDesc(a, b) {
   const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
   if (dateCmp !== 0) return dateCmp;
-  const tsDiff = getTxSortTimestamp(b) - getTxSortTimestamp(a);
-  if (tsDiff !== 0) return tsDiff;
+  const tsA = getTxSortTimestamp(a);
+  const tsB = getTxSortTimestamp(b);
+  if (tsB !== tsA) return tsB - tsA;
   return (normalizeId(b.id) || 0) - (normalizeId(a.id) || 0);
 }
 
@@ -2105,13 +2107,17 @@ onEl(saveEditTxBtn, 'click', async () => {
   };
 
   if (updatedTime12) {
+    const editedTime24 = time12To24Hour(updatedTime12);
+    const computedTs = editedTime24
+      ? new Date(`${editTxDate.value}T${editedTime24}:00`).getTime()
+      : NaN;
     updatedTx.time = updatedTime12;
-    updatedTx.timestamp = buildEpochFromDateAndTime(editTxDate.value, updatedTime12, prevTx.timestamp);
+    updatedTx.timestamp = Number.isFinite(computedTs) && computedTs > 0
+      ? computedTs
+      : buildEpochFromDateAndTime(editTxDate.value, updatedTime12, 0);
   } else {
     delete updatedTx.time;
-    if (prevTx.date !== editTxDate.value) {
-      delete updatedTx.timestamp;
-    }
+    delete updatedTx.timestamp;
   }
 
   appData.expenses[idx] = updatedTx;
@@ -2360,7 +2366,7 @@ onEl(rollbackRestoreBtn, 'click', async () => {
    ============================================================================ */
 function applyTheme(theme, persist = true) {
   const isDark = theme === 'dark';
-  const statusBg = isDark ? '#111214' : '#f6f5f2';
+  const statusBg = isDark ? '#0e1013' : '#f3f1ec';
   if (isDark) {
     document.documentElement.setAttribute('data-theme', 'dark');
     if (themeToggleBtn) themeToggleBtn.textContent = 'Light Mode';
@@ -4577,7 +4583,7 @@ function getMoreItems() {
       icon: 'sliders',
       title: 'Spend Utilities',
       desc: 'Shortcuts, monthly fixed bills & category caps',
-      tag: totalUtilitiesCount > 0 ? String(totalUtilitiesCount) : '3 tools',
+      tag: '3 tools',
       children: [
         {
           icon: 'bolt',
@@ -4612,7 +4618,7 @@ function getMoreItems() {
     {
       icon: isDark ? 'sun' : 'moon',
       title: 'Appearance',
-      desc: 'Switch between Warm Paper Light & Charcoal Dark',
+      desc: 'Switch between Warm Alabaster Light & Matte Obsidian Dark',
       tag: isDark ? 'Dark' : 'Light',
       action: handleToggleTheme
     },
@@ -4856,13 +4862,14 @@ const AppSelfTest = {
       }
       const sameDaySample = StorageService.unpackData({
         e: [
-          { i: 201, a: 30, c: 'Food', m: 'Cash', d: '2026-12-10', tm: '09:15 AM', ts: 1765338300000 },
-          { i: 202, a: 80, c: 'Food', m: 'UPI Lite', d: '2026-12-10', tm: '07:40 PM', ts: 1765375800000 },
+          { i: 1765338300000001, a: 40, c: 'Food', m: 'Cash', d: '2026-12-10' },
+          { i: 201, a: 30, c: 'Food', m: 'Cash', d: '2026-12-10', tm: '09:15 AM', ts: new Date('2026-12-10T09:15:00').getTime() },
+          { i: 202, a: 80, c: 'Food', m: 'UPI Lite', d: '2026-12-10', tm: '07:40 PM', ts: new Date('2026-12-10T19:40:00').getTime() },
           { i: 203, a: 50, c: 'Travel', m: 'Cash', d: '2026-12-09' }
         ]
       });
       const decList = AnalyticsEngine.getMonthExpenses('2026-12', sameDaySample);
-      if (decList[0].id !== 202 || decList[1].id !== 201) {
+      if (decList[0].id !== 202 || decList[1].id !== 201 || decList[2].id !== 1765338300000001) {
         throw new Error('Same-day timestamp sorting failed');
       }
       const legacyRow = buildTransactionRowNode(sameDaySample.expenses[2]);

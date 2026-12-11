@@ -1,8 +1,8 @@
 /**
- * TrackYourRupee Service Worker (tyr-v8 — Network-First Core, Audio/Range Passthrough)
+ * TrackYourRupee Service Worker (tyr-v8)
  * - Core app shell (HTML/CSS/JS/Manifest): Network-first with offline cache fallback.
- * - Icons: Cache-first with background refresh (all ./icons/* paths unchanged).
- * - Audio (.mp3) & HTTP Range requests: Never intercepted so 206 Partial Content playback works natively.
+ * - Icons (./icons/*): Cache-first with background refresh.
+ * - Audio (.mp3) & HTTP Range (206) requests: Never intercepted so native playback works reliably.
  */
 const CACHE_NAME = 'tyr-v8';
 
@@ -73,12 +73,10 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
 
-  // Never intercept Google OAuth, Google Drive API, Umami, or external font requests
   if (url.origin !== self.location.origin) {
     return;
   }
 
-  // Never intercept .mp3 audio files or HTTP Range (206 Partial Content) requests
   if (
     request.headers.has('range') ||
     request.destination === 'audio' ||
@@ -95,7 +93,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Network-first for core documents/scripts/styles to prevent HTML/JS version skew
   if (isCore || request.mode === 'navigate') {
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
@@ -116,7 +113,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Cache-first with background refresh for app icons
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(normalizedPath).then((cached) => {
