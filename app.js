@@ -1,10 +1,11 @@
 /**
  * ============================================================================
- * TRACKYOURRUPEE v5.1 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
+ * TRACKYOURRUPEE v8 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
  * ============================================================================
  * - Zero raw innerHTML on user data (safe DOM builder + SVG namespace helper)
  * - Zero runtime .style assignments (100% CSP style-src 'self' compliant)
  * - Exact local .mp3 sound cues (sounds/added.mp3, deducted.mp3, orange.mp3, red.mp3)
+ * - Automatic 12-hour local time & epoch timestamp capture + History time editing
  * - Strict numeric, date (2000-2099), control/bidi text validation & import caps
  * - Serialized write queue + shortcut-order & rollback-safe Google Drive sync
  * - Quick Rupee Bumps (+10, +20, +50, +100, Clear) + Live Safe-Spend Preview
@@ -279,6 +280,99 @@ function isValidIsoMonth(str) {
   return y >= AppConfig.MIN_YEAR && y <= AppConfig.MAX_YEAR && m >= 1 && m <= 12;
 }
 
+const TIME_12H_RE = /^(0?[1-9]|1[0-2]):([0-5][0-9])\s*(AM|PM)$/i;
+const TIME_24H_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function formatTime12Hour(dateObj = new Date()) {
+  const dt = dateObj instanceof Date && !Number.isNaN(dateObj.getTime()) ? dateObj : new Date();
+  let hours = dt.getHours();
+  const minutes = String(dt.getMinutes()).padStart(2, '0');
+  const suffix = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  if (hours === 0) hours = 12;
+  return `${String(hours).padStart(2, '0')}:${minutes} ${suffix}`;
+}
+
+function normalizeTime12Hour(rawTime) {
+  if (typeof rawTime !== 'string') return '';
+  const trimmed = rawTime.trim();
+  if (!trimmed) return '';
+  const m12 = trimmed.match(TIME_12H_RE);
+  if (m12) {
+    const hh = String(Number(m12[1])).padStart(2, '0');
+    return `${hh}:${m12[2]} ${m12[3].toUpperCase()}`;
+  }
+  const m24 = trimmed.match(TIME_24H_RE);
+  if (m24) {
+    return time24To12Hour(`${m24[1]}:${m24[2]}`);
+  }
+  return '';
+}
+
+function time12To24Hour(raw12) {
+  const norm = normalizeTime12Hour(raw12);
+  if (!norm) return '';
+  const m = norm.match(TIME_12H_RE);
+  if (!m) return '';
+  let hours = Number(m[1]);
+  const minutes = m[2];
+  const period = m[3].toUpperCase();
+  if (period === 'AM') {
+    if (hours === 12) hours = 0;
+  } else if (hours !== 12) {
+    hours += 12;
+  }
+  return `${String(hours).padStart(2, '0')}:${minutes}`;
+}
+
+function time24To12Hour(raw24) {
+  if (typeof raw24 !== 'string') return '';
+  const m = raw24.trim().match(TIME_24H_RE);
+  if (!m) return '';
+  let hours = Number(m[1]);
+  const minutes = m[2];
+  const period = hours >= 12 ? 'PM' : 'AM';
+  hours = hours % 12;
+  if (hours === 0) hours = 12;
+  return `${String(hours).padStart(2, '0')}:${minutes} ${period}`;
+}
+
+function buildEpochFromDateAndTime(isoDate, rawTime12, fallbackEpoch = null) {
+  if (!isValidIsoDate(isoDate)) {
+    return typeof fallbackEpoch === 'number' && Number.isFinite(fallbackEpoch) ? fallbackEpoch : 0;
+  }
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const time24 = time12To24Hour(rawTime12);
+  if (time24) {
+    const [hh, mm] = time24.split(':').map(Number);
+    return new Date(y, m - 1, d, hh, mm, 0, 0).getTime();
+  }
+  if (typeof fallbackEpoch === 'number' && Number.isFinite(fallbackEpoch) && fallbackEpoch > 0) {
+    return fallbackEpoch;
+  }
+  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime();
+}
+
+function getTxSortTimestamp(tx) {
+  if (!tx || typeof tx !== 'object') return 0;
+  if (typeof tx.timestamp === 'number' && Number.isFinite(tx.timestamp) && tx.timestamp > 0) {
+    return tx.timestamp;
+  }
+  if (tx.time) {
+    const derived = buildEpochFromDateAndTime(tx.date, tx.time, 0);
+    if (derived > 0) return derived;
+  }
+  return normalizeId(tx.id) || 0;
+}
+
+function compareTransactionsDesc(a, b) {
+  const dateCmp = String(b.date || '').localeCompare(String(a.date || ''));
+  if (dateCmp !== 0) return dateCmp;
+  const tsDiff = getTxSortTimestamp(b) - getTxSortTimestamp(a);
+  if (tsDiff !== 0) return tsDiff;
+  return (normalizeId(b.id) || 0) - (normalizeId(a.id) || 0);
+}
+
 /* ============================================================================
    4. GLOBAL ERROR BOUNDARY, DIAGNOSTICS & DOUBLE-TAP RATE LIMITERS
    ============================================================================ */
@@ -548,15 +642,23 @@ const StorageService = {
       cc: cleanCaps,
       cct: clampTimestamp(data.categoryCapsUpdatedAt, 0),
       del: cleanDel,
-      e: (data.expenses || []).map((x) => ({
-        i: normalizeId(x.id) || generateNumericId(),
-        a: roundMoney(x.amount),
-        c: x.category,
-        m: x.mode,
-        d: x.date,
-        n: sanitizeText(x.note || '', 60),
-        u: clampTimestamp(x.updatedAt, Date.now())
-      })),
+      e: (data.expenses || []).map((x) => {
+        const packed = {
+          i: normalizeId(x.id) || generateNumericId(),
+          a: roundMoney(x.amount),
+          c: x.category,
+          m: x.mode,
+          d: x.date,
+          n: sanitizeText(x.note || '', 60),
+          u: clampTimestamp(x.updatedAt, Date.now())
+        };
+        const normTime = normalizeTime12Hour(x.time);
+        if (normTime) packed.tm = normTime;
+        if (typeof x.timestamp === 'number' && Number.isFinite(x.timestamp) && x.timestamp > 0) {
+          packed.ts = Math.floor(x.timestamp);
+        }
+        return packed;
+      }),
       s: (data.shortcuts || []).map((x) => ({
         i: normalizeId(x.id) || generateNumericId(),
         a: roundMoney(x.amount),
@@ -597,7 +699,18 @@ const StorageService = {
         x.u ?? x.updatedAt,
         clampTimestamp(idFallbackTs, Date.now())
       );
-      return { id, amount: amt, category, mode, date, note, updatedAt };
+      const time = normalizeTime12Hour(x.tm ?? x.time ?? '');
+      const rawTs = Number(x.ts ?? x.timestamp);
+      const timestamp =
+        Number.isFinite(rawTs) && rawTs > 0
+          ? Math.floor(rawTs)
+          : time
+            ? buildEpochFromDateAndTime(date, time, 0)
+            : null;
+      const out = { id, amount: amt, category, mode, date, note, updatedAt };
+      if (time) out.time = time;
+      if (timestamp && timestamp > 0) out.timestamp = timestamp;
+      return out;
     };
 
     const sanitizePreset = (x) => {
@@ -717,9 +830,7 @@ const StorageService = {
       return Array.from(map.values());
     };
 
-    const expenses = mergeList(base.expenses, incoming.expenses).sort(
-      (a, b) => b.date.localeCompare(a.date) || b.id - a.id
-    );
+    const expenses = mergeList(base.expenses, incoming.expenses).sort(compareTransactionsDesc);
 
     const mergedShortcutsRaw = mergeList(base.shortcuts, incoming.shortcuts);
     const primaryList = preferOrder === 'base' ? base.shortcuts || [] : incoming.shortcuts || [];
@@ -1064,15 +1175,15 @@ const AnalyticsEngine = {
     }
 
     for (const list of expensesByMonth.values()) {
-      list.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      list.sort(compareTransactionsDesc);
     }
 
     this._cache = { expensesByMonth, spentPaiseByMonth, categoryPaiseByMonth };
     return this._cache;
   },
 
-  getMonthExpenses(ym) {
-    return this.buildIndex().expensesByMonth.get(ym) || [];
+  getMonthExpenses(ym, data = appData) {
+    return this.buildIndex(data).expensesByMonth.get(ym) || [];
   },
 
   getCategoryTotals(ym) {
@@ -1229,6 +1340,7 @@ const editTxAmount = document.getElementById('editTxAmount');
 const editTxCategory = document.getElementById('editTxCategory');
 const editTxMode = document.getElementById('editTxMode');
 const editTxDate = document.getElementById('editTxDate');
+const editTxTime = document.getElementById('editTxTime');
 const editTxNote = document.getElementById('editTxNote');
 
 const categoryCapsModal = document.getElementById('categoryCapsModal');
@@ -1705,6 +1817,8 @@ onEl(mobileSoundBtn, 'click', handleToggleSound);
 function buildTransactionRowNode(e) {
   const meta = MODE_META[e.mode] || MODE_META.Cash;
   const dateText = formatDateReadable(e.date);
+  const cleanTime = normalizeTime12Hour(e.time);
+  const modeDisplay = cleanTime ? `${meta.label} • ${cleanTime}` : meta.label;
   const metaText = e.note ? `${dateText} • ${e.note}` : dateText;
 
   const editBtn = createEl(
@@ -1739,7 +1853,7 @@ function buildTransactionRowNode(e) {
     createEl('div', { cls: 'tx-left' }, [
       createEl('div', { cls: 'tx-title-row' }, [
         createEl('span', { cls: 'tx-category', text: e.category }),
-        createEl('span', { cls: `badge ${meta.cls}`, text: meta.label })
+        createEl('span', { cls: `badge ${meta.cls}`, text: modeDisplay })
       ]),
       createEl('div', { cls: 'tx-meta', text: metaText })
     ]),
@@ -1935,6 +2049,7 @@ function openEditTransactionModal(id) {
   if (editTxCategory) editTxCategory.value = VALID_CATEGORIES.has(tx.category) ? tx.category : 'Other';
   if (editTxMode) editTxMode.value = tx.mode === 'UPI Bank' ? 'Bank Account' : tx.mode;
   if (editTxDate) editTxDate.value = tx.date;
+  if (editTxTime) editTxTime.value = time12To24Hour(tx.time || '');
   if (editTxNote) editTxNote.value = tx.note || '';
 
   openModalWithFocus(editTxModal, editTxAmount);
@@ -1975,9 +2090,12 @@ onEl(saveEditTxBtn, 'click', async () => {
 
   const cat = editTxCategory && VALID_CATEGORIES.has(editTxCategory.value) ? editTxCategory.value : 'Other';
   const mode = editTxMode && VALID_MODES.has(editTxMode.value) ? editTxMode.value : 'Cash';
+  const rawTimeInput = editTxTime ? editTxTime.value.trim() : '';
+  const updatedTime12 = rawTimeInput ? time24To12Hour(rawTimeInput) : '';
+  const prevTx = appData.expenses[idx];
 
-  appData.expenses[idx] = {
-    ...appData.expenses[idx],
+  const updatedTx = {
+    ...prevTx,
     amount: amt,
     category: cat,
     mode,
@@ -1985,6 +2103,18 @@ onEl(saveEditTxBtn, 'click', async () => {
     note: sanitizeText(editTxNote ? editTxNote.value : '', 60),
     updatedAt: Date.now()
   };
+
+  if (updatedTime12) {
+    updatedTx.time = updatedTime12;
+    updatedTx.timestamp = buildEpochFromDateAndTime(editTxDate.value, updatedTime12, prevTx.timestamp);
+  } else {
+    delete updatedTx.time;
+    if (prevTx.date !== editTxDate.value) {
+      delete updatedTx.timestamp;
+    }
+  }
+
+  appData.expenses[idx] = updatedTx;
 
   const editedMonth = editTxDate.value.slice(0, 7);
   if (editedMonth !== activeMonth) {
@@ -2419,14 +2549,17 @@ function applyCheckedRecurringBills(targetYm) {
 
   (appData.recurring || []).forEach((bill) => {
     if (!checkedIds.has(normalizeId(bill.id))) return;
+    const nowDt = new Date();
     appData.expenses.unshift({
       id: generateNumericId(),
       amount: roundMoney(bill.amount),
       category: bill.category,
       mode: bill.mode,
       date: billDate,
+      time: formatTime12Hour(nowDt),
+      timestamp: nowDt.getTime(),
       note: sanitizeText(bill.note || 'Monthly Fixed Bill', 60),
-      updatedAt: Date.now()
+      updatedAt: nowDt.getTime()
     });
     addedCount++;
   });
@@ -3075,14 +3208,17 @@ onEl(expenseForm, 'submit', async (e) => {
   const category =
     categoryInput && VALID_CATEGORIES.has(categoryInput.value) ? categoryInput.value : 'Other';
 
+  const nowDt = new Date();
   const entry = {
     id: generateNumericId(),
     amount,
     category,
     mode,
     date: entryDate,
+    time: formatTime12Hour(nowDt),
+    timestamp: nowDt.getTime(),
     note: sanitizeText(noteInput ? noteInput.value : '', 60),
-    updatedAt: Date.now()
+    updatedAt: nowDt.getTime()
   };
 
   const entryMonth = entryDate.slice(0, 7);
@@ -3128,7 +3264,7 @@ async function deleteExpenseById(id, silent = false) {
     showAppToast(`Deleted ${formatINR(deletedTx.amount)} — Undo`, async () => {
       removeTombstonesForIds([deletedTx.id]);
       appData.expenses.unshift({ ...deletedTx, updatedAt: Date.now() });
-      appData.expenses.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
+      appData.expenses.sort(compareTransactionsDesc);
       renderAll();
       await StorageService.saveData(appData);
       showAppToast('Entry restored');
@@ -3174,9 +3310,10 @@ function downloadExpensesCsv(expensesSubset, fileLabel) {
     showAppToast('No expenses available to export');
     return;
   }
-  const headers = ['Date', 'Category', 'Payment Mode', 'Amount (INR)', 'Note'];
+  const headers = ['Date', 'Time', 'Category', 'Payment Mode', 'Amount (INR)', 'Note'];
   const rows = expensesSubset.map((e) => [
     e.date,
+    sanitizeCsvCell(normalizeTime12Hour(e.time)),
     sanitizeCsvCell(e.category),
     sanitizeCsvCell(e.mode),
     roundMoney(e.amount),
@@ -3738,14 +3875,17 @@ async function commitShortcutExpense(sc, overrideAmount) {
   }
 
   const today = getTodayISO();
+  const nowDt = new Date();
   const entry = {
     id: generateNumericId(),
     amount: finalAmount,
     category: sc.category,
     mode: sc.mode,
     date: today,
+    time: formatTime12Hour(nowDt),
+    timestamp: nowDt.getTime(),
     note: sanitizeText(sc.note || '', 60),
-    updatedAt: Date.now()
+    updatedAt: nowDt.getTime()
   };
 
   const entryMonth = today.slice(0, 7);
@@ -4071,14 +4211,17 @@ async function addSingleRecurringBillNow(bill) {
   if (!canPerformMutation()) return;
   const todayIso = getTodayISO();
   const billDate = activeMonth === todayIso.slice(0, 7) ? todayIso : `${activeMonth}-01`;
+  const nowDt = new Date();
   const entry = {
     id: generateNumericId(),
     amount: roundMoney(bill.amount),
     category: bill.category,
     mode: bill.mode,
     date: billDate,
+    time: formatTime12Hour(nowDt),
+    timestamp: nowDt.getTime(),
     note: sanitizeText(bill.note || 'Monthly Fixed Bill', 60),
-    updatedAt: Date.now()
+    updatedAt: nowDt.getTime()
   };
 
   appData.expenses.unshift(entry);
@@ -4174,14 +4317,17 @@ onEl(applyRecurringNowBtn, 'click', async () => {
   const todayIso = getTodayISO();
   const billDate = activeMonth === todayIso.slice(0, 7) ? todayIso : `${activeMonth}-01`;
   bills.forEach((bill) => {
+    const nowDt = new Date();
     appData.expenses.unshift({
       id: generateNumericId(),
       amount: roundMoney(bill.amount),
       category: bill.category,
       mode: bill.mode,
       date: billDate,
+      time: formatTime12Hour(nowDt),
+      timestamp: nowDt.getTime(),
       note: sanitizeText(bill.note || 'Monthly Fixed Bill', 60),
-      updatedAt: Date.now()
+      updatedAt: nowDt.getTime()
     });
   });
 
@@ -4704,8 +4850,28 @@ const AppSelfTest = {
         throw new Error('MoM analytics check failed');
       }
 
+      // T7: Timestamp 12h/24h conversion, same-day reverse-chronological sort & legacy row safety
+      if (time12To24Hour('02:45 PM') !== '14:45' || time24To12Hour('14:45') !== '02:45 PM') {
+        throw new Error('Time 12h/24h conversion failed');
+      }
+      const sameDaySample = StorageService.unpackData({
+        e: [
+          { i: 201, a: 30, c: 'Food', m: 'Cash', d: '2026-12-10', tm: '09:15 AM', ts: 1765338300000 },
+          { i: 202, a: 80, c: 'Food', m: 'UPI Lite', d: '2026-12-10', tm: '07:40 PM', ts: 1765375800000 },
+          { i: 203, a: 50, c: 'Travel', m: 'Cash', d: '2026-12-09' }
+        ]
+      });
+      const decList = AnalyticsEngine.getMonthExpenses('2026-12', sameDaySample);
+      if (decList[0].id !== 202 || decList[1].id !== 201) {
+        throw new Error('Same-day timestamp sorting failed');
+      }
+      const legacyRow = buildTransactionRowNode(sameDaySample.expenses[2]);
+      if (legacyRow.textContent.includes('undefined')) {
+        throw new Error('Legacy row undefined check failed');
+      }
+
       AnalyticsEngine.invalidate();
-      Diagnostics.selfTestStatus = 'Passed (9/9)';
+      Diagnostics.selfTestStatus = 'Passed (10/10)';
       return true;
     } catch (err) {
       AnalyticsEngine.invalidate();

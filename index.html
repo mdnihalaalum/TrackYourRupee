@@ -156,18 +156,22 @@
               <select id="editTxCategory" required></select>
             </div>
           </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label for="editTxMode">Payment Mode</label>
-              <select id="editTxMode" required>
-                <option value="Cash">Cash</option>
-                <option value="UPI Lite">UPI • Lite</option>
-                <option value="Bank Account">UPI • Bank</option>
-              </select>
-            </div>
+          <div class="form-group">
+            <label for="editTxMode">Payment Mode</label>
+            <select id="editTxMode" required>
+              <option value="Cash">Cash</option>
+              <option value="UPI Lite">UPI • Lite</option>
+              <option value="Bank Account">UPI • Bank</option>
+            </select>
+          </div>
+          <div class="form-row edit-tx-datetime-row">
             <div class="form-group">
               <label for="editTxDate">Date</label>
               <input type="date" id="editTxDate" min="2000-01-01" max="2099-12-31" required />
+            </div>
+            <div class="form-group">
+              <label for="editTxTime">Time (Optional)</label>
+              <input type="time" id="editTxTime" step="60" aria-label="Transaction time" />
             </div>
           </div>
           <div class="form-group">

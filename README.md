@@ -12,6 +12,7 @@ A fast, privacy-focused personal expense tracker built with Vanilla HTML, CSS, a
 - **Quick Rupee Bumps & Live Safe-Spend Preview:** Focusing the Amount field reveals a slim contextual bar with `+10`, `+20`, `+50`, `+100`, and `Clear`, plus a live preview of how much of today's safe spend (or the selected category cap) remains after the entry—collapsing cleanly to 0px when unfocused.
 - **Offline-First Storage & Hardened PWA:** Stores budgets, caps, shortcuts, recurring bills, and expenses in backward-compatible `localStorage` (`v4` schema) with a network-first core Service Worker and Range/206-safe media caching.
 - **Smart Monthly Budgets & Rollover:** Add mid-month funds, replace base limits, schedule reminders, and automatically carry forward unspent balances or deficits across months.
+- **Automatic Timestamps & In-Place Editing:** Zero-tap local timestamp capture on logged expenses (including shortcuts and fixed bills), reverse-chronological same-day sorting, optional time editing inside the History modal, and `Time` column support in CSV/JSON/Drive backups.
 - **Category Caps, Insights & Full Backups:** Per-category spending caps, Month-over-Month comparisons, in-place transaction editing, 1-tap shortcuts, recurring monthly bills, full `.json` snapshot backup/restore with rollback protection, and UTF-8 BOM formula-safe `.csv` export.
 - **Optional Google Drive Sync (`drive.file`):** Uses Google Identity Services (OAuth 2.0) to sync a single private `expense.json` file with serialized read-merge-write conflict protection.
 

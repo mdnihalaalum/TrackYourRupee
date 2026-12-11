@@ -1,10 +1,10 @@
 /**
- * TrackYourRupee Service Worker (tyr-v7 — Network-First Core, Audio/Range Passthrough)
+ * TrackYourRupee Service Worker (tyr-v8 — Network-First Core, Audio/Range Passthrough)
  * - Core app shell (HTML/CSS/JS/Manifest): Network-first with offline cache fallback.
  * - Icons: Cache-first with background refresh (all ./icons/* paths unchanged).
  * - Audio (.mp3) & HTTP Range requests: Never intercepted so 206 Partial Content playback works natively.
  */
-const CACHE_NAME = 'tyr-v7';
+const CACHE_NAME = 'tyr-v8';
 
 const CORE_SHELL_ASSETS = [
   './',

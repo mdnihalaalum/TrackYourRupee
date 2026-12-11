@@ -1,4 +1,4 @@
-/* TrackYourRupee v5.2 — Warm-Paper & Matte Charcoal Daily Spend Log Theme */
+/* TrackYourRupee v8 — Warm-Paper & Matte Charcoal Daily Spend Log Theme */
 :root {
   --bg-page: #f6f5f2;
   --bg-card: #ffffff;
@@ -2963,4 +2963,29 @@ button:focus-visible {
     min-width: 124px;
     font-size: 16px;
   }
+}
+
+/* v8 Transaction Timestamp & Edit Time Input Support */
+input[type="time"] {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  color: var(--text-primary);
+  padding: 9px 11px;
+  font-size: 0.93rem;
+  min-height: 40px;
+  color-scheme: var(--scheme);
+}
+
+input[type="time"]:focus {
+  border-color: var(--accent-primary);
+  background: var(--bg-card);
+}
+
+.edit-tx-datetime-row {
+  grid-template-columns: 1.15fr 0.85fr;
+}
+
+.tx-time-sep {
+  opacity: 0.75;
 }
