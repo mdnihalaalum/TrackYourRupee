@@ -1,68 +1,65 @@
 /* ============================================================================
-   TRACKYOURRUPEE v10 — LIQUID GLASS DESIGN SYSTEM
-   Espresso Glass (Dark) & Ivory Champagne Glass (Light) • Strict CSP Compliant
+   TRACKYOURRUPEE v11 — OBSIDIAN & CHAMPAGNE GOLD DESIGN SYSTEM
+   Obsidian & Champagne Gold (Dark) & Ivory Champagne Glass (Light) • Strict CSP
    ============================================================================ */
 
 /* ----------------------------------------------------------------------------
-   1. DESIGN TOKENS — DARK MODE ("ESPRESSO GLASS" — DEFAULT TOKEN BASE)
+   1. DESIGN TOKENS — DARK MODE ("OBSIDIAN & CHAMPAGNE GOLD" — DEFAULT TOKEN BASE)
    ---------------------------------------------------------------------------- */
 :root {
   /* Ambient Canvas & Surface Hierarchy */
-  --bg-page: #1A0E03;
-  --bg-ambient:
-    radial-gradient(circle at 14% 12%, rgba(209, 164, 80, 0.14) 0%, transparent 48%),
-    radial-gradient(circle at 86% 22%, rgba(166, 107, 46, 0.12) 0%, transparent 46%),
-    radial-gradient(circle at 50% 94%, rgba(209, 164, 80, 0.10) 0%, transparent 52%);
+  --bg-page: #0B0C0E;
+  --bg-ambient: radial-gradient(circle at 50% 0%, rgba(209, 164, 80, 0.08), transparent 55%);
 
-  /* Frosted Glass Surfaces */
-  --bg-card: rgba(68, 41, 16, 0.46);
-  --glass-modal: rgba(54, 31, 11, 0.78);
-  --glass-border: rgba(242, 215, 164, 0.18);
-  --glass-sheen: rgba(255, 245, 225, 0.10);
+  /* Obsidian Surfaces */
+  --bg-card: rgba(23, 25, 29, 0.88);
+  --glass-modal: rgba(20, 22, 26, 0.92);
+  --glass-border: rgba(242, 215, 164, 0.12);
+  --glass-sheen: rgba(255, 255, 255, 0.06);
 
   /* Inset Pills, Inputs & Sub-Cards */
-  --bg-well: rgba(255, 245, 225, 0.06);
-  --bg-elevated: rgba(255, 245, 225, 0.10);
-  --inset-border: rgba(242, 215, 164, 0.15);
-  --select-option-bg: #2E1A05;
+  --bg-well: #121418;
+  --bg-elevated: rgba(255, 255, 255, 0.07);
+  --inset-border: rgba(255, 255, 255, 0.08);
+  --select-option-bg: #121418;
 
   /* Borders & Hairlines */
-  --border-subtle: rgba(242, 215, 164, 0.18);
-  --border-strong: rgba(242, 215, 164, 0.34);
+  --border-subtle: rgba(242, 215, 164, 0.12);
+  --border-strong: rgba(242, 215, 164, 0.26);
 
   /* Ink */
-  --text-primary: #FFF5E1;
-  --text-secondary: #F2D7A4;
-  --text-muted: rgba(242, 215, 164, 0.82);
-  --placeholder-color: rgba(242, 215, 164, 0.46);
+  --text-primary: #F6F3EC;
+  --text-secondary: #A6A096;
+  --text-muted: #A6A096;
+  --placeholder-color: rgba(166, 160, 150, 0.54);
 
   /* Brand & Semantic Accents */
   --accent-primary: #D1A450;
-  --accent-primary-hover: #E0B663;
-  --accent-primary-soft: rgba(209, 164, 80, 0.18);
-  --accent-primary-border: rgba(209, 164, 80, 0.42);
+  --accent-primary-hover: #E0B866;
+  --accent-primary-soft: rgba(209, 164, 80, 0.16);
+  --accent-primary-border: rgba(209, 164, 80, 0.38);
 
   --accent-amber: #FBBF24;
-  --accent-amber-soft: rgba(251, 191, 36, 0.16);
-  --accent-amber-border: rgba(251, 191, 36, 0.38);
+  --accent-amber-soft: rgba(251, 191, 36, 0.14);
+  --accent-amber-border: rgba(251, 191, 36, 0.34);
 
   --accent-danger: #F87171;
-  --accent-danger-soft: rgba(248, 113, 113, 0.16);
-  --accent-danger-border: rgba(248, 113, 113, 0.40);
-  --danger-hover-text: #2E1A05;
+  --accent-danger-soft: rgba(248, 113, 113, 0.14);
+  --accent-danger-border: rgba(248, 113, 113, 0.36);
+  --danger-hover-text: #0B0C0E;
 
   /* Status Health Tokens */
   --status-ok: #7CE0A3;
-  --status-ok-soft: rgba(124, 224, 163, 0.15);
-  --status-ok-border: rgba(124, 224, 163, 0.36);
+  --status-ok-soft: rgba(124, 224, 163, 0.14);
+  --status-ok-border: rgba(124, 224, 163, 0.34);
 
   /* Payment Mode Tokens */
   --mode-cash: #D1A450;
-  --mode-cash-soft: rgba(209, 164, 80, 0.16);
+  --mode-cash-soft: rgba(209, 164, 80, 0.15);
   --mode-lite: #F6AD55;
-  --mode-lite-soft: rgba(246, 173, 85, 0.16);
+  --mode-lite-soft: rgba(246, 173, 85, 0.15);
   --mode-bank: #F2D7A4;
-  --mode-bank-soft: rgba(242, 215, 164, 0.16);
+  --mode-bank-soft: rgba(242, 215, 164, 0.14);
 
   /* Category Palette */
   --cat-food: #F59E0B;
@@ -70,46 +67,46 @@
   --cat-room: #D1A450;
   --cat-study: #FDE047;
   --cat-shopping: #FDA4AF;
-  --cat-other: #F2D7A4;
+  --cat-other: #C7C1B7;
 
   /* Brand Badge & Buttons */
   --brand-badge-bg: #D1A450;
-  --brand-badge-ink: #2E1A05;
-  --brand-badge-shadow: 0 2px 8px rgba(10, 5, 1, 0.44), inset 0 1px 0 rgba(255, 245, 225, 0.42);
-  --btn-primary-text: #2E1A05;
-  --btn-primary-shadow: 0 4px 14px rgba(10, 5, 1, 0.42), inset 0 1px 0 rgba(255, 245, 225, 0.38);
+  --brand-badge-ink: #0B0C0E;
+  --brand-badge-shadow: 0 2px 8px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(255, 255, 255, 0.34);
+  --btn-primary-text: #0B0C0E;
+  --btn-primary-shadow: 0 4px 14px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.30);
 
   /* Interactive, Overlay & Toast */
-  --modal-backdrop-bg: rgba(14, 7, 1, 0.72);
-  --toast-bg: rgba(255, 245, 225, 0.94);
-  --toast-text: #2E1A05;
-  --toast-border: rgba(209, 164, 80, 0.55);
-  --toast-shadow: 0 12px 28px rgba(10, 5, 1, 0.52);
-  --toast-undo-bg: #2E1A05;
+  --modal-backdrop-bg: rgba(5, 6, 8, 0.72);
+  --toast-bg: rgba(246, 243, 236, 0.96);
+  --toast-text: #0B0C0E;
+  --toast-border: rgba(209, 164, 80, 0.48);
+  --toast-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
+  --toast-undo-bg: #0B0C0E;
   --toast-undo-text: #D1A450;
 
-  /* Liquid Glass Floating Tab Bar */
-  --tabbar-bg: rgba(46, 26, 5, 0.66);
-  --tabbar-border: rgba(242, 215, 164, 0.22);
+  /* Smoked Glass Floating Tab Bar */
+  --tabbar-bg: rgba(18, 20, 24, 0.80);
+  --tabbar-border: rgba(242, 215, 164, 0.16);
   --tabbar-shadow:
-    0 14px 34px rgba(10, 5, 1, 0.58),
-    inset 0 1px 0 rgba(255, 245, 225, 0.16),
-    inset 0 -1px 0 rgba(26, 14, 3, 0.48);
-  --tab-pill-bg: linear-gradient(180deg, rgba(209, 164, 80, 0.38) 0%, rgba(209, 164, 80, 0.20) 100%);
-  --tab-pill-border: rgba(242, 215, 164, 0.28);
+    0 14px 34px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.46);
+  --tab-pill-bg: linear-gradient(180deg, rgba(209, 164, 80, 0.34) 0%, rgba(209, 164, 80, 0.18) 100%);
+  --tab-pill-border: rgba(209, 164, 80, 0.36);
   --tab-pill-shadow:
-    0 4px 14px rgba(20, 10, 2, 0.36),
-    inset 0 1px 1px rgba(255, 245, 225, 0.34),
-    inset 0 -1px 1px rgba(166, 107, 46, 0.22);
-  --tab-text: rgba(242, 215, 164, 0.78);
-  --tab-text-active: #FFF5E1;
+    0 4px 14px rgba(0, 0, 0, 0.36),
+    inset 0 1px 1px rgba(255, 255, 255, 0.24),
+    inset 0 -1px 1px rgba(209, 164, 80, 0.20);
+  --tab-text: #A6A096;
+  --tab-text-active: #F6F3EC;
   --tab-icon-active: #D1A450;
 
   /* Elevation & Focus */
-  --shadow-xs: 0 1px 3px rgba(10, 5, 1, 0.32);
-  --shadow-card: 0 10px 28px -8px rgba(10, 5, 1, 0.50), inset 0 1px 0 var(--glass-sheen);
-  --shadow-modal: 0 26px 56px -12px rgba(10, 5, 1, 0.78), 0 4px 16px rgba(10, 5, 1, 0.45), inset 0 1px 0 var(--glass-sheen);
-  --focus-ring: 0 0 0 3px rgba(209, 164, 80, 0.26);
+  --shadow-xs: 0 1px 3px rgba(0, 0, 0, 0.32);
+  --shadow-card: 0 10px 28px -8px rgba(0, 0, 0, 0.48), inset 0 1px 0 var(--glass-sheen);
+  --shadow-modal: 0 26px 56px -12px rgba(0, 0, 0, 0.78), 0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 var(--glass-sheen);
+  --focus-ring: 0 0 0 3px rgba(209, 164, 80, 0.24);
 
   /* Typography & Shape */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -253,15 +250,13 @@ body {
   font-family: var(--font-sans);
   background-color: var(--bg-page);
   background-image: var(--bg-ambient);
-  background-attachment: fixed;
   background-repeat: no-repeat;
-  background-size: cover;
+  background-size: 100% 100%;
   color: var(--text-primary);
   min-height: 100vh;
   padding: 20px;
   line-height: 1.48;
   font-variant-numeric: tabular-nums;
-  transition: background-color 0.24s ease, color 0.24s ease;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -283,7 +278,8 @@ button {
 }
 
 .btn, .pill, .mobile-tab, .tx-action-btn, .sc-icon-btn, .mini-edit-btn,
-.bump-chip, .cat-chip, .cat-picker-trigger, .header-util-pill, .more-row, .more-subrow {
+.bump-chip, .cat-chip, .cat-picker-trigger, .header-util-pill, .more-row, .more-subrow,
+.lent-toggle-chip, .pending-lent-pill, .tx-settle-btn, .badge-settled-btn, .streak-pill {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
@@ -376,13 +372,12 @@ button {
   flex-direction: column;
   gap: 8px;
   background: var(--bg-card);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-card);
   padding: 13px 18px;
-  transition: background-color 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
 }
 
 .topbar-main-row {
@@ -491,7 +486,6 @@ button {
   border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 4px 10px;
-  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
 .month-picker-wrap.status-green { border-color: var(--accent-primary-border); }
@@ -609,7 +603,6 @@ button {
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
 .header-util-pill.util-drive {
@@ -628,13 +621,10 @@ button {
    ---------------------------------------------------------------------------- */
 .card {
   background: var(--bg-card);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-card);
   padding: 18px 20px;
-  transition: background-color 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
 }
 
 .card-header {
@@ -771,7 +761,6 @@ button {
 
 .wallet-mini-btn {
   cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease;
 }
 
 .wallet-mini-btn:hover {
@@ -809,7 +798,6 @@ button {
   font-size: 0.75rem;
   font-weight: 700;
   cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .mini-edit-btn:hover {
@@ -1077,7 +1065,6 @@ select {
   padding: 9px 12px;
   font-size: 0.93rem;
   outline: none;
-  transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
   color-scheme: var(--scheme);
 }
 
@@ -1188,7 +1175,6 @@ button:focus-visible {
   font-size: 0.8rem;
   font-weight: 700;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
 .bump-chip:hover,
@@ -1240,7 +1226,6 @@ button:focus-visible {
   font-size: 0.94rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
 .cat-picker-trigger[aria-expanded="true"] {
@@ -1257,7 +1242,7 @@ button:focus-visible {
 
 .cat-picker-chevron {
   color: var(--text-muted);
-  transition: transform 0.18s ease, color 0.18s ease;
+  transition: transform 0.18s ease;
 }
 
 .cat-picker-trigger[aria-expanded="true"] .cat-picker-chevron {
@@ -1298,7 +1283,6 @@ button:focus-visible {
   font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
 .cat-chip-dot {
@@ -1335,7 +1319,6 @@ button:focus-visible {
   font-size: 0.86rem;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .pill.active {
@@ -1366,7 +1349,7 @@ button:focus-visible {
   font-size: 0.87rem;
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition: transform 0.1s ease;
 }
 
 .btn:active {
@@ -1483,7 +1466,7 @@ button:focus-visible {
   height: 100%;
   background: var(--accent-primary);
   border-radius: 999px;
-  transition: width 0.28s ease, background-color 0.2s ease;
+  transition: width 0.28s ease;
 }
 
 .bar-fill.status-green { background: var(--accent-primary); }
@@ -1637,7 +1620,7 @@ button:focus-visible {
   height: 100%;
   background: var(--cat);
   border-radius: 999px;
-  transition: width 0.25s ease, background-color 0.2s ease;
+  transition: width 0.25s ease;
 }
 
 .cat-bar-fill.cap-warn { background: var(--accent-amber); }
@@ -1722,7 +1705,7 @@ button:focus-visible {
   border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 10px 12px;
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  contain: layout style;
 }
 
 .tx-item:hover {
@@ -1801,7 +1784,6 @@ button:focus-visible {
   background: var(--bg-card);
   color: var(--text-secondary);
   cursor: pointer;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 
 .tx-action-btn:hover {
@@ -1850,8 +1832,8 @@ button:focus-visible {
 
 .modal-card {
   background: var(--glass-modal);
-  -webkit-backdrop-filter: blur(20px) saturate(160%);
-  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-modal);
   border-radius: var(--radius-xl);
@@ -2108,7 +2090,6 @@ button:focus-visible {
   background: var(--bg-well);
   color: var(--text-primary);
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .icon-close-btn:hover {
@@ -2277,7 +2258,6 @@ button:focus-visible {
   border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   overflow: hidden;
-  transition: border-color 0.16s ease;
 }
 
 .more-group:has(.more-subpanel.is-open) {
@@ -2298,7 +2278,6 @@ button:focus-visible {
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .more-row:hover {
@@ -2376,7 +2355,7 @@ button:focus-visible {
 .more-chevron {
   display: flex;
   color: var(--text-muted);
-  transition: transform 0.18s ease, color 0.18s ease;
+  transition: transform 0.18s ease;
 }
 
 .more-row-expandable[aria-expanded="true"] .more-chevron {
@@ -2417,7 +2396,6 @@ button:focus-visible {
   color: var(--text-primary);
   text-align: left;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .more-subrow:hover {
@@ -2450,8 +2428,6 @@ button:focus-visible {
   flex-wrap: wrap;
   gap: 10px;
   background: var(--bg-card);
-  -webkit-backdrop-filter: blur(16px) saturate(150%);
-  backdrop-filter: blur(16px) saturate(150%);
   border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-card);
   border-radius: var(--radius-xl);
@@ -2476,7 +2452,6 @@ button:focus-visible {
   font-size: 0.76rem;
   font-weight: 600;
   cursor: pointer;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .footer-link-btn:hover {
@@ -2496,8 +2471,6 @@ button:focus-visible {
   padding: 10px 16px;
   border-radius: 999px;
   background: var(--toast-bg);
-  -webkit-backdrop-filter: blur(12px);
-  backdrop-filter: blur(12px);
   color: var(--toast-text);
   border: 1px solid var(--toast-border);
   font-size: 0.84rem;
@@ -3017,11 +2990,11 @@ button:focus-visible {
     padding: 5px;
     border-radius: 999px;
     background: var(--tabbar-bg);
-    -webkit-backdrop-filter: blur(18px) saturate(165%);
-    backdrop-filter: blur(18px) saturate(165%);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
     border: 1px solid var(--tabbar-border);
     box-shadow: var(--tabbar-shadow);
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, background-color 0.24s ease, border-color 0.24s ease;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
   }
 
   body.mtab-kb-open .mobile-tabbar,
@@ -3039,14 +3012,12 @@ button:focus-visible {
     width: calc((100% - 22px) / 4);
     border-radius: 999px;
     background: var(--tab-pill-bg);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
     border: 1px solid var(--tab-pill-border);
     box-shadow: var(--tab-pill-shadow);
     pointer-events: none;
     z-index: 0;
     will-change: transform;
-    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), background 0.24s ease, border-color 0.24s ease;
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   body[data-mobile-tab="home"] .mobile-tab-indicator,
@@ -3087,7 +3058,7 @@ button:focus-visible {
     font-weight: 600;
     line-height: 1.1;
     cursor: pointer;
-    transition: color 0.18s ease, transform 0.16s ease;
+    transition: transform 0.16s ease;
   }
 
   .mobile-tab svg {
@@ -3143,4 +3114,339 @@ button:focus-visible {
   .month-picker-wrap { padding: 2px 6px; gap: 3px; height: 32px; }
   .custom-cal-icon, .custom-cal-icon svg { width: 14px; height: 14px; }
   .month-picker-wrap input[type="month"] { min-width: 124px; font-size: 16px; }
+}
+
+/* ----------------------------------------------------------------------------
+   13. v11 FEATURES — SPLIT / LENT WORKFLOW & UNDER-LIMIT STREAK PILL
+   ---------------------------------------------------------------------------- */
+
+/* Inline Label + Compact Split / Lent Toggle Chip (Zero extra default height) */
+.form-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.lent-toggle-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--inset-border);
+  background: var(--bg-well);
+  color: var(--text-muted);
+  font-size: 0.71rem;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.lent-toggle-chip:hover {
+  border-color: var(--accent-primary-border);
+  color: var(--text-primary);
+  background: var(--bg-elevated);
+}
+
+.lent-toggle-chip.is-active,
+.lent-toggle-chip[aria-pressed="true"] {
+  background: var(--accent-amber-soft);
+  border-color: var(--accent-amber-border);
+  color: var(--accent-amber);
+  font-weight: 700;
+  box-shadow: var(--shadow-xs);
+}
+
+.lent-toggle-icon {
+  width: 11px;
+  height: 11px;
+}
+
+/* Single-Row Expandable Split / Lent Drawer */
+.lent-drawer {
+  background: var(--bg-well);
+  border: 1px dashed var(--accent-amber-border);
+  border-radius: var(--radius-md);
+  padding: 8px 9px;
+  animation: fadeIn 0.16s ease;
+}
+
+.lent-drawer-row {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.lent-drawer label {
+  font-size: 0.72rem;
+}
+
+.lent-drawer input {
+  padding: 7px 10px;
+  font-size: 0.88rem;
+}
+
+/* History Header Pending Receivable Pill */
+.history-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.history-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pending-lent-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-amber-border);
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber);
+  font-size: 0.73rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pending-lent-pill:hover {
+  border-color: var(--accent-amber);
+  box-shadow: var(--shadow-xs);
+}
+
+.pending-lent-pill.is-active,
+.pending-lent-pill[aria-pressed="true"] {
+  background: var(--accent-amber);
+  border-color: var(--accent-amber);
+  color: var(--btn-primary-text);
+  box-shadow: var(--shadow-xs);
+}
+
+.pending-lent-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* History Card Lent / Settled Badges & One-Tap Settle Action */
+.badge-lent {
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber);
+  border: 1px solid var(--accent-amber-border);
+}
+
+.badge-settled {
+  background: var(--status-ok-soft);
+  color: var(--status-ok);
+  border: 1px solid var(--status-ok-border);
+  opacity: 0.86;
+}
+
+.badge-settled-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: opacity 0.14s ease;
+}
+
+.badge-settled-btn:hover {
+  opacity: 1;
+  border-color: var(--status-ok);
+}
+
+.tx-item-lent {
+  border-color: var(--accent-amber-border);
+}
+
+.tx-item-settled .tx-amount {
+  opacity: 0.88;
+}
+
+.tx-settle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  min-height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--status-ok-border);
+  background: var(--status-ok-soft);
+  color: var(--status-ok);
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+
+.tx-settle-btn:hover {
+  border-color: var(--status-ok);
+  background: var(--status-ok);
+  color: var(--btn-primary-text);
+}
+
+.tx-settle-btn:active {
+  transform: scale(0.97);
+}
+
+/* Edit Transaction Modal: Split / Lent & Settled Section */
+.edit-lent-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 11px;
+  border-radius: var(--radius-md);
+  background: var(--bg-well);
+  border: 1px solid var(--inset-border);
+}
+
+.edit-lent-toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.edit-lent-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.edit-lent-toggle-row input[type="checkbox"],
+.edit-lent-settled-row input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.edit-lent-hint {
+  font-size: 0.73rem;
+  font-weight: 500;
+}
+
+.edit-lent-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  animation: fadeIn 0.16s ease;
+}
+
+.edit-lent-settled-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-card);
+  border: 1px solid var(--inset-border);
+  color: var(--text-primary);
+  font-size: 0.81rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Feature 2: Quiet Glass Under-Limit Streak Pill (Spending Header) */
+.spending-header-badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.streak-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-primary-border);
+  background: var(--bg-well);
+  color: var(--text-primary);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.streak-pill:hover {
+  background: var(--accent-primary-soft);
+  border-color: var(--accent-primary);
+  box-shadow: var(--shadow-xs);
+}
+
+.streak-pill-icon {
+  width: 12px;
+  height: 12px;
+  color: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+@media (max-width: 640px) {
+  .lent-toggle-chip {
+    height: 22px;
+    min-height: 22px;
+    padding: 0 8px;
+    font-size: 0.71rem;
+  }
+
+  .lent-drawer {
+    padding: 7px 8px;
+  }
+
+  .lent-drawer input {
+    height: 38px;
+    min-height: 38px;
+    padding: 5px 9px;
+    font-size: 1rem;
+  }
+
+  .tx-settle-btn {
+    height: 32px;
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 0.72rem;
+  }
+
+  .pending-lent-pill,
+  .streak-pill {
+    padding: 3px 8px;
+    font-size: 0.71rem;
+  }
+
+  .edit-lent-toggle-row input[type="checkbox"],
+  .edit-lent-settled-row input[type="checkbox"] {
+    width: 18px;
+    height: 18px;
+    min-height: 18px;
+  }
 }

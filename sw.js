@@ -1,16 +1,16 @@
 /**
- * TrackYourRupee Service Worker (tyr-v10)
+ * TrackYourRupee Service Worker (tyr-v11)
  * - Core app shell (HTML/CSS/JS/Manifest): Network-first with offline cache fallback.
  * - Icons (./icons/*): Cache-first with background refresh.
  * - Audio (.mp3) & HTTP Range (206) requests: Never intercepted so native playback works reliably.
  */
-const CACHE_NAME = 'tyr-v10';
+const CACHE_NAME = 'tyr-v11';
 
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=10',
-  './app.js?v=9',
+  './style.css?v=11',
+  './app.js?v=11',
   './manifest.json'
 ];
 

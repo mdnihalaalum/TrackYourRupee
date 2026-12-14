@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" id="metaThemeLight" media="(prefers-color-scheme: light)" content="#FFF7E8" />
-  <meta name="theme-color" id="metaThemeDark" media="(prefers-color-scheme: dark)" content="#1A0E03" />
+  <meta name="theme-color" id="metaThemeDark" media="(prefers-color-scheme: dark)" content="#0B0C0E" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://cloud.umami.is; style-src 'self' https://fonts.googleapis.com 'sha256-88QphsXJQuXK9xXR175ZSMzpaq6SwzJ9u3QQ+G2wig='; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://accounts.google.com https://www.googleapis.com https://cloud.umami.is; frame-src https://accounts.google.com; form-action 'self'; object-src 'none'; base-uri 'self';" />
@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=10" />
+  <link rel="stylesheet" href="style.css?v=11" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -179,6 +179,31 @@
           <div class="form-group">
             <label for="editTxNote">Note (Optional)</label>
             <input type="text" id="editTxNote" maxlength="60" placeholder="e.g. Lunch / Bus ticket" enterkeyhint="done" />
+          </div>
+          <div class="edit-lent-box" id="editTxLentBox">
+            <label class="edit-lent-toggle-row" for="editTxIsLent">
+              <span class="edit-lent-toggle-label">
+                <input type="checkbox" id="editTxIsLent" />
+                <span>Split / Lent expense</span>
+              </span>
+              <span class="muted-text edit-lent-hint">Friend's share</span>
+            </label>
+            <div class="edit-lent-fields hidden" id="editTxLentFields" aria-hidden="true">
+              <div class="form-row">
+                <div class="form-group">
+                  <label for="editTxLentTo">Friend / Person</label>
+                  <input type="text" id="editTxLentTo" maxlength="40" placeholder="e.g. Rahul" enterkeyhint="next" />
+                </div>
+                <div class="form-group">
+                  <label for="editTxLentAmount">Lent Amount (₹)</label>
+                  <input type="number" id="editTxLentAmount" min="0.01" max="100000000" step="0.01" inputmode="decimal" placeholder="Full amount" enterkeyhint="done" />
+                </div>
+              </div>
+              <label class="edit-lent-settled-row" for="editTxSettled">
+                <input type="checkbox" id="editTxSettled" />
+                <span>Settled (refunded back to wallet)</span>
+              </label>
+            </div>
           </div>
         </form>
       </div>
@@ -654,7 +679,15 @@
             <h3>Spending</h3>
             <span class="muted-text" id="todayDateLabel">Today</span>
           </div>
-          <span class="status-pill status-green" id="todayStatusBadge">On track</span>
+          <div class="module-header-right spending-header-badges">
+            <button type="button" class="streak-pill hidden" id="underLimitStreakPill" aria-label="Under-limit spending streak">
+              <svg class="ui-svg-xs streak-pill-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12 2.5c1.8 2.8 4.5 5 4.5 9.2a4.5 4.5 0 1 1-9 0c0-1.7.7-3.4 1.8-4.7-.1 1.4.6 2.4 1.6 2.8-.4-2.4.1-5.1 1.1-7.3z"/>
+              </svg>
+              <span id="underLimitStreakText">0d streak</span>
+            </button>
+            <span class="status-pill status-green" id="todayStatusBadge">On track</span>
+          </div>
         </div>
 
         <div class="module-split-two">
@@ -773,9 +806,20 @@
               <div class="category-chip-grid" id="categoryChipGroup" role="radiogroup" aria-label="Expense category" aria-hidden="true"></div>
             </div>
 
-            <!-- Payment Mode -->
+            <!-- Payment Mode + Inline Split / Lent Toggle Chip (Zero extra default height) -->
             <div class="form-group">
-              <label>Payment Mode</label>
+              <div class="form-label-row">
+                <label>Payment Mode</label>
+                <button type="button" class="lent-toggle-chip" id="lentToggleBtn" aria-pressed="false" aria-expanded="false" aria-controls="lentDrawer">
+                  <svg class="ui-svg-xs lent-toggle-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M16 3h5v5"/>
+                    <path d="M8 3H3v5"/>
+                    <path d="M12 22v-8.3a4 4 0 0 0-1.17-2.83L3 3"/>
+                    <path d="m15 9 6-6"/>
+                  </svg>
+                  <span>Split / Lent</span>
+                </button>
+              </div>
               <div class="pill-group" id="paymentModeGroup">
                 <button type="button" class="pill active" data-mode="Cash">Cash</button>
                 <button type="button" class="pill" data-mode="UPI">UPI</button>
@@ -787,6 +831,20 @@
               <div class="pill-group" id="upiTypeGroup">
                 <button type="button" class="pill active" data-upi="UPI Lite">UPI Lite</button>
                 <button type="button" class="pill" data-upi="Bank Account">Bank Account</button>
+              </div>
+            </div>
+
+            <!-- Compact Expandable Split / Lent Drawer (Hidden by default) -->
+            <div class="lent-drawer hidden" id="lentDrawer" aria-hidden="true">
+              <div class="form-row lent-drawer-row">
+                <div class="form-group">
+                  <label for="lentToInput">Friend / Person</label>
+                  <input type="text" id="lentToInput" maxlength="40" placeholder="e.g. Rahul" enterkeyhint="next" />
+                </div>
+                <div class="form-group">
+                  <label for="lentAmountInput">Lent Amount (₹)</label>
+                  <input type="number" id="lentAmountInput" min="0.01" max="100000000" step="0.01" inputmode="decimal" placeholder="Full amount" enterkeyhint="next" />
+                </div>
               </div>
             </div>
 
@@ -864,8 +922,14 @@
 
         <section class="card history-card" data-mtab="transactions">
           <div class="card-header history-header">
-            <div>
-              <h3>Transaction History</h3>
+            <div class="history-title-group">
+              <div class="history-title-row">
+                <h3>Transaction History</h3>
+                <button type="button" class="pending-lent-pill hidden" id="pendingLentFilterBtn" aria-pressed="false" title="Show unsettled lent expenses">
+                  <span class="pending-lent-dot" aria-hidden="true"></span>
+                  <span id="pendingLentText">Pending: ₹0</span>
+                </button>
+              </div>
               <p class="muted-text" id="historyCount">Showing 0 entries</p>
             </div>
             <div class="filters-bar">
@@ -944,6 +1008,6 @@
     <button type="button" class="toast-undo-btn hidden" id="mobileToastUndoBtn">Undo</button>
   </div>
 
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

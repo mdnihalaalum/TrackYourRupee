@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * TRACKYOURRUPEE v9 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
+ * TRACKYOURRUPEE v11 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
  * ============================================================================
  * - Zero raw innerHTML on user data (safe DOM builder + SVG namespace helper)
  * - Zero runtime .style assignments (100% CSP style-src 'self' compliant)
@@ -219,6 +219,54 @@ function fromPaise(paise) {
 
 function roundMoney(rupees) {
   return fromPaise(toPaise(rupees));
+}
+
+function getTxLentPaise(tx) {
+  if (!tx || !tx.isLent) return 0;
+  const totalP = toPaise(tx.amount);
+  if (totalP <= 0) return 0;
+  const rawLent = tx.lentAmount !== undefined && tx.lentAmount !== null ? tx.lentAmount : tx.amount;
+  const lentP = toPaise(rawLent);
+  if (lentP <= 0) return 0;
+  return Math.min(totalP, lentP);
+}
+
+function getTxPersonalPaise(tx) {
+  if (!tx) return 0;
+  return Math.max(0, toPaise(tx.amount) - getTxLentPaise(tx));
+}
+
+function getTxWalletPaise(tx) {
+  if (!tx) return 0;
+  const totalP = toPaise(tx.amount);
+  if (tx.isLent && tx.settled) {
+    return Math.max(0, totalP - getTxLentPaise(tx));
+  }
+  return totalP;
+}
+
+function getPendingLentSummary(data = appData) {
+  let totalPaise = 0;
+  let count = 0;
+  for (const tx of (data && data.expenses) || []) {
+    if (tx && tx.isLent && !tx.settled) {
+      const lp = getTxLentPaise(tx);
+      if (lp > 0) {
+        totalPaise += lp;
+        count++;
+      }
+    }
+  }
+  return { totalPaise, total: fromPaise(totalPaise), count };
+}
+
+function getLocalDateISOByOffset(daysAgo = 0) {
+  const now = new Date();
+  const dt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 function isValidAmount(val) {
@@ -661,6 +709,13 @@ const StorageService = {
         if (typeof x.timestamp === 'number' && Number.isFinite(x.timestamp) && x.timestamp > 0) {
           packed.ts = Math.floor(x.timestamp);
         }
+        if (x.isLent) {
+          packed.il = 1;
+          packed.la = fromPaise(getTxLentPaise(x));
+          packed.lt = sanitizeText(x.lentTo || '', 40);
+          packed.st = x.settled ? 1 : 0;
+          packed.sa = x.settled && x.settledAt ? clampTimestamp(x.settledAt, Date.now()) : null;
+        }
         return packed;
       }),
       s: (data.shortcuts || []).map((x) => ({
@@ -714,6 +769,22 @@ const StorageService = {
       const out = { id, amount: amt, category, mode, date, note, updatedAt };
       if (time) out.time = time;
       if (timestamp && timestamp > 0) out.timestamp = timestamp;
+      if (Boolean(x.il ?? x.isLent)) {
+        const rawLent = x.la !== undefined ? x.la : x.lentAmount;
+        const parsedLent =
+          rawLent !== undefined && rawLent !== null && rawLent !== ''
+            ? roundMoney(rawLent)
+            : amt;
+        const lentAmount = isValidAmount(parsedLent) ? Math.min(amt, parsedLent) : amt;
+        const lentTo = sanitizeText(x.lt ?? x.lentTo ?? '', 40);
+        const settled = Boolean(x.st ?? x.settled);
+        const rawSettledAt = x.sa !== undefined ? x.sa : x.settledAt;
+        out.isLent = true;
+        out.lentAmount = lentAmount;
+        out.lentTo = lentTo;
+        out.settled = settled;
+        out.settledAt = settled ? clampTimestamp(rawSettledAt, updatedAt) : null;
+      }
       return out;
     };
 
@@ -1152,37 +1223,51 @@ const StorageService = {
    ============================================================================ */
 const AnalyticsEngine = {
   _cache: null,
+  _cacheData: null,
 
   invalidate() {
     this._cache = null;
+    this._cacheData = null;
   },
 
   buildIndex(data = appData) {
-    if (this._cache) return this._cache;
+    if (this._cache && this._cacheData === data) return this._cache;
 
     const expensesByMonth = new Map();
     const spentPaiseByMonth = new Map();
+    const personalSpentPaiseByMonth = new Map();
     const categoryPaiseByMonth = new Map();
 
     for (const tx of data.expenses || []) {
       const ym = tx.date.slice(0, 7);
-      const paise = toPaise(tx.amount);
+      const walletPaise = getTxWalletPaise(tx);
+      const personalPaise = getTxPersonalPaise(tx);
 
       if (!expensesByMonth.has(ym)) expensesByMonth.set(ym, []);
       expensesByMonth.get(ym).push(tx);
 
-      spentPaiseByMonth.set(ym, (spentPaiseByMonth.get(ym) || 0) + paise);
+      spentPaiseByMonth.set(ym, (spentPaiseByMonth.get(ym) || 0) + walletPaise);
+      personalSpentPaiseByMonth.set(
+        ym,
+        (personalSpentPaiseByMonth.get(ym) || 0) + personalPaise
+      );
 
       if (!categoryPaiseByMonth.has(ym)) categoryPaiseByMonth.set(ym, {});
       const catMap = categoryPaiseByMonth.get(ym);
-      catMap[tx.category] = (catMap[tx.category] || 0) + paise;
+      catMap[tx.category] = (catMap[tx.category] || 0) + personalPaise;
     }
 
     for (const list of expensesByMonth.values()) {
       list.sort(compareTransactionsDesc);
     }
 
-    this._cache = { expensesByMonth, spentPaiseByMonth, categoryPaiseByMonth };
+    this._cacheData = data;
+    this._cache = {
+      expensesByMonth,
+      spentPaiseByMonth,
+      personalSpentPaiseByMonth,
+      categoryPaiseByMonth
+    };
     return this._cache;
   },
 
@@ -1200,7 +1285,7 @@ const AnalyticsEngine = {
   },
 
   calculateMonthMetrics(targetYm, data = appData) {
-    const { spentPaiseByMonth } = this.buildIndex(data);
+    const { spentPaiseByMonth, personalSpentPaiseByMonth } = this.buildIndex(data);
     const allMonths = new Set([
       ...Object.keys(data.budgets || {}),
       ...spentPaiseByMonth.keys(),
@@ -1211,6 +1296,7 @@ const AnalyticsEngine = {
     let carryForwardPaise = 0;
     let targetMonthAddedPaise = 0;
     let targetMonthSpentPaise = 0;
+    let targetMonthPersonalSpentPaise = 0;
     let targetRolloverInPaise = 0;
 
     for (const ym of sortedMonths) {
@@ -1222,6 +1308,7 @@ const AnalyticsEngine = {
         targetRolloverInPaise = carryForwardPaise;
         targetMonthAddedPaise = addedPaise;
         targetMonthSpentPaise = spentPaise;
+        targetMonthPersonalSpentPaise = personalSpentPaiseByMonth.get(ym) || 0;
       }
       carryForwardPaise = carryForwardPaise + addedPaise - spentPaise;
     }
@@ -1231,8 +1318,57 @@ const AnalyticsEngine = {
       rolloverIn: fromPaise(targetRolloverInPaise),
       totalAvailablePool: fromPaise(targetRolloverInPaise + targetMonthAddedPaise),
       spentThisMonth: fromPaise(targetMonthSpentPaise),
+      personalSpentThisMonth: fromPaise(targetMonthPersonalSpentPaise),
       remainingBalance: fromPaise(carryForwardPaise)
     };
+  },
+
+  calculateUnderLimitStreak(data = appData, dailyLimitOverridePaise = null) {
+    const todayIso = getLocalDateISOByOffset(0);
+    const todayYm = todayIso.slice(0, 7);
+    const dailyLimitPaise =
+      dailyLimitOverridePaise !== null
+        ? Math.max(0, Math.round(Number(dailyLimitOverridePaise) || 0))
+        : getDailyLimitMetrics(todayYm, data).dailyAllowancePaise;
+
+    if (dailyLimitPaise <= 0) {
+      return { streak: 0, dailyLimitPaise: 0 };
+    }
+
+    const expenses = (data && data.expenses) || [];
+    if (expenses.length === 0) {
+      return { streak: 0, dailyLimitPaise };
+    }
+
+    const personalByDate = new Map();
+    let earliestDate = null;
+
+    for (const tx of expenses) {
+      if (!tx || !isValidIsoDate(tx.date) || tx.date > todayIso) continue;
+      if (!earliestDate || tx.date < earliestDate) {
+        earliestDate = tx.date;
+      }
+      personalByDate.set(tx.date, (personalByDate.get(tx.date) || 0) + getTxPersonalPaise(tx));
+    }
+
+    if (!earliestDate) {
+      return { streak: 0, dailyLimitPaise };
+    }
+
+    let streak = 0;
+    const maxLookbackDays = 3660;
+    for (let offset = 0; offset < maxLookbackDays; offset++) {
+      const dateIso = getLocalDateISOByOffset(offset);
+      if (dateIso < earliestDate) break;
+      const dayPersonalPaise = personalByDate.get(dateIso) || 0;
+      if (dayPersonalPaise <= dailyLimitPaise) {
+        streak++;
+      } else {
+        break;
+      }
+    }
+
+    return { streak, dailyLimitPaise };
   },
 
   getPreviousMonthYm(ym) {
@@ -1245,9 +1381,9 @@ const AnalyticsEngine = {
 
   calculateMoMComparison(targetYm, data = appData) {
     const prevYm = this.getPreviousMonthYm(targetYm);
-    const { spentPaiseByMonth, categoryPaiseByMonth } = this.buildIndex(data);
-    const currPaise = spentPaiseByMonth.get(targetYm) || 0;
-    const prevPaise = spentPaiseByMonth.get(prevYm) || 0;
+    const { personalSpentPaiseByMonth, categoryPaiseByMonth } = this.buildIndex(data);
+    const currPaise = personalSpentPaiseByMonth.get(targetYm) || 0;
+    const prevPaise = personalSpentPaiseByMonth.get(prevYm) || 0;
 
     const [y, m] = targetYm.split('-').map(Number);
     const todayIso = getTodayISO();
@@ -1323,6 +1459,9 @@ let editingTransactionId = null;
 let txVisibleLimit = AppConfig.RENDER_BATCH_SIZE;
 let currentDailyFormulaText = 'Auto-set: Remaining balance / days left in the month';
 let previousMonthStatusByYm = {};
+let isLentMode = false;
+let pendingLentFilterActive = false;
+let currentStreakInfo = { streak: 0, dailyLimitPaise: 0 };
 
 // Modals & File Input
 const jsonRestoreInput = document.getElementById('jsonRestoreInput');
@@ -1346,6 +1485,11 @@ const editTxMode = document.getElementById('editTxMode');
 const editTxDate = document.getElementById('editTxDate');
 const editTxTime = document.getElementById('editTxTime');
 const editTxNote = document.getElementById('editTxNote');
+const editTxIsLent = document.getElementById('editTxIsLent');
+const editTxLentFields = document.getElementById('editTxLentFields');
+const editTxLentTo = document.getElementById('editTxLentTo');
+const editTxLentAmount = document.getElementById('editTxLentAmount');
+const editTxSettled = document.getElementById('editTxSettled');
 
 const categoryCapsModal = document.getElementById('categoryCapsModal');
 const openCategoryCapsBtn = document.getElementById('openCategoryCapsBtn');
@@ -1448,6 +1592,8 @@ const monthCount = document.getElementById('monthCount');
 const todayTotal = document.getElementById('todayTotal');
 const todayDateLabel = document.getElementById('todayDateLabel');
 const todayStatusBadge = document.getElementById('todayStatusBadge');
+const underLimitStreakPill = document.getElementById('underLimitStreakPill');
+const underLimitStreakText = document.getElementById('underLimitStreakText');
 const dailyAllowanceSub = document.getElementById('dailyAllowanceSub');
 const dailyAllowanceText = document.getElementById('dailyAllowanceText');
 
@@ -1490,10 +1636,16 @@ const categoryChipGroup = document.getElementById('categoryChipGroup');
 const paymentModeGroup = document.getElementById('paymentModeGroup');
 const upiSubGroup = document.getElementById('upiSubGroup');
 const upiTypeGroup = document.getElementById('upiTypeGroup');
+const lentToggleBtn = document.getElementById('lentToggleBtn');
+const lentDrawer = document.getElementById('lentDrawer');
+const lentToInput = document.getElementById('lentToInput');
+const lentAmountInput = document.getElementById('lentAmountInput');
 const dateInput = document.getElementById('date');
 const noteInput = document.getElementById('note');
 const formSubmitRow = document.querySelector('.form-submit-row');
 
+const pendingLentFilterBtn = document.getElementById('pendingLentFilterBtn');
+const pendingLentText = document.getElementById('pendingLentText');
 const historyCount = document.getElementById('historyCount');
 const searchInput = document.getElementById('searchInput');
 const clearSearchBtn = document.getElementById('clearSearchBtn');
@@ -1702,17 +1854,18 @@ function getRemainingDaysInMonth(ym) {
   return Math.max(1, totalDays);
 }
 
-function getDailyLimitMetrics(targetYm = activeMonth) {
-  const metrics = AnalyticsEngine.calculateMonthMetrics(targetYm);
+function getDailyLimitMetrics(targetYm = activeMonth, data = appData) {
+  const metrics = AnalyticsEngine.calculateMonthMetrics(targetYm, data);
   const todayIso = getTodayISO();
-  const todayExpenses = AnalyticsEngine.getMonthExpenses(todayIso.slice(0, 7)).filter(
+  const todayExpenses = AnalyticsEngine.getMonthExpenses(todayIso.slice(0, 7), data).filter(
     (e) => e.date === todayIso
   );
-  const todaySpentPaise = todayExpenses.reduce((s, e) => s + toPaise(e.amount), 0);
+  const todaySpentPaise = todayExpenses.reduce((s, e) => s + getTxPersonalPaise(e), 0);
+  const todayWalletSpentPaise = todayExpenses.reduce((s, e) => s + getTxWalletPaise(e), 0);
   const daysLeft = getRemainingDaysInMonth(targetYm);
   const balanceStartOfTodayPaise =
     targetYm === todayIso.slice(0, 7)
-      ? toPaise(metrics.remainingBalance) + todaySpentPaise
+      ? toPaise(metrics.remainingBalance) + todayWalletSpentPaise
       : toPaise(metrics.remainingBalance);
   const dailyAllowancePaise =
     balanceStartOfTodayPaise > 0 ? Math.round(balanceStartOfTodayPaise / daysLeft) : 0;
@@ -1723,6 +1876,7 @@ function getDailyLimitMetrics(targetYm = activeMonth) {
     daysLeft,
     todayIso,
     todaySpentPaise,
+    todayWalletSpentPaise,
     dailyAllowancePaise,
     todayLeftPaise
   };
@@ -1825,6 +1979,45 @@ function buildTransactionRowNode(e) {
   const modeDisplay = cleanTime ? `${meta.label} • ${cleanTime}` : meta.label;
   const metaText = e.note ? `${dateText} • ${e.note}` : dateText;
 
+  const isLentTx = Boolean(e.isLent);
+  const isSettledTx = Boolean(isLentTx && e.settled);
+  const lentAmt = isLentTx ? fromPaise(getTxLentPaise(e)) : 0;
+  const lentToName = isLentTx ? sanitizeText(e.lentTo || '', 40) : '';
+
+  let lentBadgeNode = null;
+  let settleBtn = null;
+
+  if (isLentTx && !isSettledTx) {
+    const lentLabel = lentToName
+      ? `Lent to ${lentToName} • ${formatINR(lentAmt)}`
+      : `Lent • ${formatINR(lentAmt)}`;
+    lentBadgeNode = createEl('span', { cls: 'badge badge-lent', text: lentLabel });
+    settleBtn = createEl('button', {
+      type: 'button',
+      cls: 'tx-settle-btn',
+      dataset: { settleId: e.id },
+      attrs: {
+        'aria-label': lentToName
+          ? `Settle ${formatINR(lentAmt)} lent to ${lentToName}`
+          : `Settle ${formatINR(lentAmt)} lent`,
+        title: 'Mark settled & refund to wallet'
+      },
+      text: 'Settle'
+    });
+  } else if (isSettledTx) {
+    const settledLabel = lentToName ? `Settled • ${lentToName}` : 'Settled';
+    lentBadgeNode = createEl('button', {
+      type: 'button',
+      cls: 'badge badge-settled badge-settled-btn',
+      dataset: { unsettleId: e.id },
+      attrs: {
+        'aria-label': `Undo settled status for ${formatINR(lentAmt)}`,
+        title: 'Tap to mark unsettled'
+      },
+      text: settledLabel
+    });
+  }
+
   const editBtn = createEl(
     'button',
     {
@@ -1853,16 +2046,24 @@ function buildTransactionRowNode(e) {
     createSvg('close', 'ui-svg-xs')
   );
 
-  return createEl('div', { cls: 'tx-item' }, [
+  const rowCls = isLentTx
+    ? isSettledTx
+      ? 'tx-item tx-item-settled'
+      : 'tx-item tx-item-lent'
+    : 'tx-item';
+
+  return createEl('div', { cls: rowCls }, [
     createEl('div', { cls: 'tx-left' }, [
       createEl('div', { cls: 'tx-title-row' }, [
         createEl('span', { cls: 'tx-category', text: e.category }),
-        createEl('span', { cls: `badge ${meta.cls}`, text: modeDisplay })
+        createEl('span', { cls: `badge ${meta.cls}`, text: modeDisplay }),
+        lentBadgeNode
       ]),
       createEl('div', { cls: 'tx-meta', text: metaText })
     ]),
     createEl('div', { cls: 'tx-right' }, [
       createEl('span', { cls: 'tx-amount', text: formatINR(e.amount) }),
+      settleBtn,
       editBtn,
       delBtn
     ])
@@ -1894,6 +2095,14 @@ function updateSafeSpendPreview() {
   const rawStr = amountInput.value.trim();
   const enteredAmt = rawStr ? parseStrictAmount(rawStr) : 0;
   const enteredPaise = enteredAmt ? toPaise(enteredAmt) : 0;
+  let personalImpactPaise = enteredPaise;
+  if (isLentMode && enteredPaise > 0) {
+    const rawLentStr = lentAmountInput ? lentAmountInput.value.trim() : '';
+    const parsedLentAmt = rawLentStr ? parseStrictAmount(rawLentStr) : enteredAmt;
+    const lentImpactPaise =
+      parsedLentAmt !== null ? Math.min(enteredPaise, toPaise(parsedLentAmt)) : 0;
+    personalImpactPaise = Math.max(0, enteredPaise - lentImpactPaise);
+  }
 
   const entryDate = dateInput && isValidIsoDate(dateInput.value) ? dateInput.value : getTodayISO();
   const targetYm = entryDate.slice(0, 7);
@@ -1918,7 +2127,7 @@ function updateSafeSpendPreview() {
   }
 
   if (hasPool && isToday && dailyAllowancePaise > 0) {
-    const afterTodayPaise = todayLeftPaise - enteredPaise;
+    const afterTodayPaise = todayLeftPaise - personalImpactPaise;
     let msg = '';
     let tone = '';
 
@@ -1936,13 +2145,13 @@ function updateSafeSpendPreview() {
     }
 
     if (catCapPaise > 0) {
-      const catAfterPaise = catCapPaise - (catSpentPaise + enteredPaise);
+      const catAfterPaise = catCapPaise - (catSpentPaise + personalImpactPaise);
       if (catAfterPaise < 0) {
         msg += ` • ${selectedCat} over cap by ${formatINR(fromPaise(Math.abs(catAfterPaise)))}`;
         tone = 'is-over';
       } else {
         msg += ` • ${selectedCat} cap left: ${formatINR(fromPaise(catAfterPaise))}`;
-        if (!tone && (catSpentPaise + enteredPaise) / catCapPaise >= 0.8) {
+        if (!tone && (catSpentPaise + personalImpactPaise) / catCapPaise >= 0.8) {
           tone = 'is-warn';
         }
       }
@@ -1959,7 +2168,7 @@ function updateSafeSpendPreview() {
 
   if (catCapPaise > 0) {
     const catLeftPaise = catCapPaise - catSpentPaise;
-    const catAfterPaise = catLeftPaise - enteredPaise;
+    const catAfterPaise = catLeftPaise - personalImpactPaise;
     if (enteredPaise === 0) {
       safeSpendPreview.textContent =
         catLeftPaise >= 0
@@ -1968,7 +2177,7 @@ function updateSafeSpendPreview() {
       safeSpendPreview.classList.add(catLeftPaise < 0 ? 'is-over' : 'is-muted');
     } else if (catAfterPaise >= 0) {
       safeSpendPreview.textContent = `${selectedCat} cap: ${formatINR(fromPaise(catLeftPaise))} → ${formatINR(fromPaise(catAfterPaise))}`;
-      if ((catSpentPaise + enteredPaise) / catCapPaise >= 0.8) {
+      if ((catSpentPaise + personalImpactPaise) / catCapPaise >= 0.8) {
         safeSpendPreview.classList.add('is-warn');
       }
     } else {
@@ -2043,6 +2252,22 @@ onEl(amountAssistBar, 'click', (e) => {
 /* ============================================================================
    12. EDIT EXISTING TRANSACTION MODAL
    ============================================================================ */
+function syncEditTxLentFieldsUI(isOpen) {
+  const open = Boolean(isOpen);
+  if (editTxLentFields) {
+    editTxLentFields.classList.toggle('hidden', !open);
+    editTxLentFields.setAttribute('aria-hidden', open ? 'false' : 'true');
+  }
+}
+
+onEl(editTxIsLent, 'change', () => {
+  const checked = Boolean(editTxIsLent && editTxIsLent.checked);
+  syncEditTxLentFieldsUI(checked);
+  if (!checked && editTxSettled) {
+    editTxSettled.checked = false;
+  }
+});
+
 function openEditTransactionModal(id) {
   const numId = normalizeId(id);
   const tx = appData.expenses.find((item) => normalizeId(item.id) === numId);
@@ -2055,6 +2280,15 @@ function openEditTransactionModal(id) {
   if (editTxDate) editTxDate.value = tx.date;
   if (editTxTime) editTxTime.value = time12To24Hour(tx.time || '');
   if (editTxNote) editTxNote.value = tx.note || '';
+
+  const isLentTx = Boolean(tx.isLent);
+  if (editTxIsLent) editTxIsLent.checked = isLentTx;
+  if (editTxLentTo) editTxLentTo.value = isLentTx ? tx.lentTo || '' : '';
+  if (editTxLentAmount) {
+    editTxLentAmount.value = isLentTx && tx.lentAmount !== undefined ? String(tx.lentAmount) : '';
+  }
+  if (editTxSettled) editTxSettled.checked = Boolean(isLentTx && tx.settled);
+  syncEditTxLentFieldsUI(isLentTx);
 
   openModalWithFocus(editTxModal, editTxAmount);
 }
@@ -2122,6 +2356,38 @@ onEl(saveEditTxBtn, 'click', async () => {
     delete updatedTx.timestamp;
   }
 
+  let becameSettled = false;
+  if (editTxIsLent && editTxIsLent.checked) {
+    const rawEditLent = editTxLentAmount ? editTxLentAmount.value.trim() : '';
+    let editedLentAmt = amt;
+    if (rawEditLent) {
+      const parsedEditLent = parseStrictAmount(rawEditLent);
+      if (parsedEditLent === null || toPaise(parsedEditLent) > toPaise(amt)) {
+        if (editTxLentAmount) editTxLentAmount.focus();
+        showAppToast('Lent amount must be between ₹0.01 and the total amount');
+        return;
+      }
+      editedLentAmt = parsedEditLent;
+    }
+    const editedSettled = Boolean(editTxSettled && editTxSettled.checked);
+    becameSettled = editedSettled && !prevTx.settled;
+    updatedTx.isLent = true;
+    updatedTx.lentAmount = editedLentAmt;
+    updatedTx.lentTo = sanitizeText(editTxLentTo ? editTxLentTo.value : '', 40);
+    updatedTx.settled = editedSettled;
+    updatedTx.settledAt = editedSettled
+      ? prevTx.settled && prevTx.settledAt
+        ? prevTx.settledAt
+        : Date.now()
+      : null;
+  } else {
+    delete updatedTx.isLent;
+    delete updatedTx.lentAmount;
+    delete updatedTx.lentTo;
+    delete updatedTx.settled;
+    delete updatedTx.settledAt;
+  }
+
   appData.expenses[idx] = updatedTx;
 
   const editedMonth = editTxDate.value.slice(0, 7);
@@ -2132,8 +2398,9 @@ onEl(saveEditTxBtn, 'click', async () => {
 
   closeEditTransactionModal();
   renderAll({ targetYm: editedMonth });
+  if (becameSettled) SoundService.play('added');
   await StorageService.saveData(appData);
-  showAppToast('Transaction updated');
+  showAppToast(becameSettled ? 'Transaction settled & refunded' : 'Transaction updated');
 });
 
 /* ============================================================================
@@ -2691,6 +2958,7 @@ async function finalizePendingExpense(recurringCountAdded = 0) {
   }
   if (amountInput) amountInput.value = '';
   if (noteInput) noteInput.value = '';
+  setLentDrawerOpen(false, true);
   closeAmountAssistBar();
   setCategoryPickerOpen(false);
   renderAll({ soundCue: 'deducted', targetYm: entryMonth });
@@ -2939,6 +3207,51 @@ onEl(upiTypeGroup, 'click', (e) => {
   upiTypeGroup.querySelectorAll('.pill').forEach((p) => p.classList.remove('active'));
   btn.classList.add('active');
   selectedUpiType = btn.dataset.upi;
+});
+
+function setLentDrawerOpen(isOpen, clearInputs = false) {
+  isLentMode = Boolean(isOpen);
+  if (lentToggleBtn) {
+    lentToggleBtn.classList.toggle('is-active', isLentMode);
+    lentToggleBtn.setAttribute('aria-pressed', isLentMode ? 'true' : 'false');
+    lentToggleBtn.setAttribute('aria-expanded', isLentMode ? 'true' : 'false');
+  }
+  if (lentDrawer) {
+    lentDrawer.classList.toggle('hidden', !isLentMode);
+    lentDrawer.setAttribute('aria-hidden', isLentMode ? 'false' : 'true');
+  }
+  if (clearInputs) {
+    if (lentToInput) lentToInput.value = '';
+    if (lentAmountInput) lentAmountInput.value = '';
+  }
+  updateSafeSpendPreview();
+}
+
+onEl(lentToggleBtn, 'click', () => {
+  const nextOpen = !isLentMode;
+  setLentDrawerOpen(nextOpen, false);
+  if (nextOpen) {
+    scrollAddExpenseIntoView({ preferSubmitRow: true, delayMs: 140 });
+  }
+});
+
+onEl(lentAmountInput, 'input', updateSafeSpendPreview);
+
+onEl(underLimitStreakPill, 'click', () => {
+  if (!currentStreakInfo || currentStreakInfo.streak < 1) return;
+  const days = currentStreakInfo.streak;
+  const limitRounded = Math.round(fromPaise(currentStreakInfo.dailyLimitPaise));
+  showAppToast(
+    `${days} consecutive ${days === 1 ? 'day' : 'days'} within your ${formatINR(limitRounded)} daily limit`,
+    null,
+    3400
+  );
+});
+
+onEl(pendingLentFilterBtn, 'click', () => {
+  pendingLentFilterActive = !pendingLentFilterActive;
+  txVisibleLimit = AppConfig.RENDER_BATCH_SIZE;
+  renderTransactions();
 });
 
 onEl(activeMonthInput, 'change', (e) => {
@@ -3216,6 +3529,28 @@ onEl(expenseForm, 'submit', async (e) => {
   const category =
     categoryInput && VALID_CATEGORIES.has(categoryInput.value) ? categoryInput.value : 'Other';
 
+  let lentPayload = null;
+  if (isLentMode) {
+    const rawLentVal = lentAmountInput ? lentAmountInput.value.trim() : '';
+    let lentAmt = amount;
+    if (rawLentVal) {
+      const parsedLent = parseStrictAmount(rawLentVal);
+      if (parsedLent === null || toPaise(parsedLent) > toPaise(amount)) {
+        if (lentAmountInput) lentAmountInput.focus();
+        showAppToast('Lent amount must be between ₹0.01 and the total amount');
+        return;
+      }
+      lentAmt = parsedLent;
+    }
+    lentPayload = {
+      isLent: true,
+      lentAmount: lentAmt,
+      lentTo: sanitizeText(lentToInput ? lentToInput.value : '', 40),
+      settled: false,
+      settledAt: null
+    };
+  }
+
   const nowDt = new Date();
   const entry = {
     id: generateNumericId(),
@@ -3226,7 +3561,8 @@ onEl(expenseForm, 'submit', async (e) => {
     time: formatTime12Hour(nowDt),
     timestamp: nowDt.getTime(),
     note: sanitizeText(noteInput ? noteInput.value : '', 60),
-    updatedAt: nowDt.getTime()
+    updatedAt: nowDt.getTime(),
+    ...(lentPayload || {})
   };
 
   const entryMonth = entryDate.slice(0, 7);
@@ -3251,6 +3587,7 @@ onEl(expenseForm, 'submit', async (e) => {
 
   if (amountInput) amountInput.value = '';
   if (noteInput) noteInput.value = '';
+  setLentDrawerOpen(false, true);
   closeAmountAssistBar();
   setCategoryPickerOpen(false);
   renderAll({ soundCue: 'deducted', targetYm: entryMonth });
@@ -3280,11 +3617,89 @@ async function deleteExpenseById(id, silent = false) {
   }
 }
 
+async function setLentSettledState(id, nextSettled, showUndoToast = true) {
+  if (!canPerformMutation()) return;
+  const numId = normalizeId(id);
+  if (!numId) return;
+  const idx = appData.expenses.findIndex((item) => normalizeId(item.id) === numId);
+  if (idx === -1) return;
+
+  const tx = appData.expenses[idx];
+  if (!tx.isLent) return;
+
+  const lentAmt = fromPaise(getTxLentPaise(tx));
+  const lentToName = sanitizeText(tx.lentTo || '', 40);
+  const targetYm = tx.date.slice(0, 7);
+
+  appData.expenses[idx] = {
+    ...tx,
+    settled: Boolean(nextSettled),
+    settledAt: nextSettled ? Date.now() : null,
+    updatedAt: Date.now()
+  };
+
+  renderAll({ targetYm });
+  if (nextSettled) {
+    SoundService.play('added');
+  }
+  await StorageService.saveData(appData);
+
+  if (showUndoToast) {
+    if (nextSettled) {
+      const msg = lentToName
+        ? `Settled ${formatINR(lentAmt)} from ${lentToName} — Undo`
+        : `Settled ${formatINR(lentAmt)} — Undo`;
+      showAppToast(msg, async () => {
+        const curIdx = appData.expenses.findIndex((item) => normalizeId(item.id) === numId);
+        if (curIdx === -1) return;
+        appData.expenses[curIdx] = {
+          ...appData.expenses[curIdx],
+          settled: false,
+          settledAt: null,
+          updatedAt: Date.now()
+        };
+        renderAll({ targetYm });
+        await StorageService.saveData(appData);
+        showAppToast('Marked unsettled');
+      });
+    } else {
+      showAppToast(`Marked ${formatINR(lentAmt)} pending — Undo`, async () => {
+        const curIdx = appData.expenses.findIndex((item) => normalizeId(item.id) === numId);
+        if (curIdx === -1) return;
+        appData.expenses[curIdx] = {
+          ...appData.expenses[curIdx],
+          settled: true,
+          settledAt: Date.now(),
+          updatedAt: Date.now()
+        };
+        renderAll({ targetYm });
+        SoundService.play('added');
+        await StorageService.saveData(appData);
+        showAppToast('Marked settled');
+      });
+    }
+  }
+}
+
 function handleTransactionListClick(e) {
   const loadMoreBtn = e.target.closest('[data-load-more]');
   if (loadMoreBtn) {
     txVisibleLimit += AppConfig.RENDER_BATCH_SIZE;
     renderTransactions();
+    return;
+  }
+
+  const settleBtn = e.target.closest('[data-settle-id]');
+  if (settleBtn) {
+    const id = normalizeId(settleBtn.dataset.settleId);
+    if (id) setLentSettledState(id, true, true);
+    return;
+  }
+
+  const unsettleBtn = e.target.closest('[data-unsettle-id]');
+  if (unsettleBtn) {
+    const id = normalizeId(unsettleBtn.dataset.unsettleId);
+    if (id) setLentSettledState(id, false, true);
     return;
   }
 
@@ -3318,15 +3733,40 @@ function downloadExpensesCsv(expensesSubset, fileLabel) {
     showAppToast('No expenses available to export');
     return;
   }
-  const headers = ['Date', 'Time', 'Category', 'Payment Mode', 'Amount (INR)', 'Note'];
-  const rows = expensesSubset.map((e) => [
-    e.date,
-    sanitizeCsvCell(normalizeTime12Hour(e.time)),
-    sanitizeCsvCell(e.category),
-    sanitizeCsvCell(e.mode),
-    roundMoney(e.amount),
-    sanitizeCsvCell(e.note || '')
-  ]);
+  const headers = [
+    'Date',
+    'Time',
+    'Category',
+    'Payment Mode',
+    'Amount (INR)',
+    'Note',
+    'Lent Amount',
+    'Lent Status'
+  ];
+  const rows = expensesSubset.map((e) => {
+    const isLentTx = Boolean(e.isLent);
+    const lentAmtVal = isLentTx ? roundMoney(fromPaise(getTxLentPaise(e))) : '';
+    const lentToName = isLentTx ? sanitizeText(e.lentTo || '', 40) : '';
+    const lentStatusVal = !isLentTx
+      ? ''
+      : e.settled
+        ? lentToName
+          ? `Settled (${lentToName})`
+          : 'Settled'
+        : lentToName
+          ? `Pending (${lentToName})`
+          : 'Pending';
+    return [
+      e.date,
+      sanitizeCsvCell(normalizeTime12Hour(e.time)),
+      sanitizeCsvCell(e.category),
+      sanitizeCsvCell(e.mode),
+      roundMoney(e.amount),
+      sanitizeCsvCell(e.note || ''),
+      lentAmtVal,
+      sanitizeCsvCell(lentStatusVal)
+    ];
+  });
 
   const csvString = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
   const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
@@ -3474,7 +3914,7 @@ function renderSummaryAndSplit(monthExpenses = AnalyticsEngine.getMonthExpenses(
   }
 
   if (spentMonthLabel) spentMonthLabel.textContent = `Spent (${label})`;
-  if (monthTotal) monthTotal.textContent = formatINR(metrics.spentThisMonth);
+  if (monthTotal) monthTotal.textContent = formatINR(metrics.personalSpentThisMonth);
   if (monthCount) {
     monthCount.textContent = `${monthExpenses.length} ${monthExpenses.length === 1 ? 'transaction' : 'transactions'}`;
   }
@@ -3522,12 +3962,14 @@ function renderSummaryAndSplit(monthExpenses = AnalyticsEngine.getMonthExpenses(
   if (todayStatusBadge) todayStatusBadge.textContent = todayStatusWord;
   setStatusClass(walletTodayLimitBtn, todayStatus);
 
+  renderUnderLimitStreak();
+
   let cashPaise = 0;
   let upiLitePaise = 0;
   let upiBankPaise = 0;
 
   monthExpenses.forEach((e) => {
-    const p = toPaise(e.amount);
+    const p = getTxWalletPaise(e);
     if (e.mode === 'Cash') cashPaise += p;
     else if (e.mode === 'UPI Lite') upiLitePaise += p;
     else if (e.mode === 'Bank Account' || e.mode === 'UPI Bank') upiBankPaise += p;
@@ -3536,6 +3978,34 @@ function renderSummaryAndSplit(monthExpenses = AnalyticsEngine.getMonthExpenses(
   if (cashTotal) cashTotal.textContent = formatINR(fromPaise(cashPaise));
   if (upiLiteTotal) upiLiteTotal.textContent = formatINR(fromPaise(upiLitePaise));
   if (upiBankTotal) upiBankTotal.textContent = formatINR(fromPaise(upiBankPaise));
+}
+
+function renderUnderLimitStreak() {
+  if (!underLimitStreakPill || !underLimitStreakText) return;
+  currentStreakInfo = AnalyticsEngine.calculateUnderLimitStreak(appData);
+  const { streak } = currentStreakInfo;
+  if (streak >= 1) {
+    underLimitStreakText.textContent = `${streak}d streak`;
+    underLimitStreakPill.classList.remove('hidden');
+  } else {
+    underLimitStreakPill.classList.add('hidden');
+  }
+}
+
+function renderPendingLentPill() {
+  if (!pendingLentFilterBtn || !pendingLentText) return;
+  const summary = getPendingLentSummary(appData);
+  if (summary.totalPaise > 0) {
+    pendingLentText.textContent = `Pending: ${formatINR(summary.total)}`;
+    pendingLentFilterBtn.classList.remove('hidden');
+    pendingLentFilterBtn.classList.toggle('is-active', pendingLentFilterActive);
+    pendingLentFilterBtn.setAttribute('aria-pressed', pendingLentFilterActive ? 'true' : 'false');
+  } else {
+    pendingLentFilterActive = false;
+    pendingLentFilterBtn.classList.add('hidden');
+    pendingLentFilterBtn.classList.remove('is-active');
+    pendingLentFilterBtn.setAttribute('aria-pressed', 'false');
+  }
 }
 
 function renderMoMComparison() {
@@ -3576,7 +4046,7 @@ function renderMoMComparison() {
 
 function renderCategoryBreakdown(items = AnalyticsEngine.getMonthExpenses(activeMonth)) {
   if (!categoryDonut) return;
-  const totalPaise = items.reduce((s, e) => s + toPaise(e.amount), 0);
+  const totalPaise = items.reduce((s, e) => s + getTxPersonalPaise(e), 0);
   const total = fromPaise(totalPaise);
   if (breakdownMonthLabel) breakdownMonthLabel.textContent = formatMonthLabel(activeMonth);
 
@@ -3677,18 +4147,27 @@ function renderRecent(all = AnalyticsEngine.getMonthExpenses(activeMonth)) {
 }
 
 function renderTransactions(monthItems = AnalyticsEngine.getMonthExpenses(activeMonth)) {
+  renderPendingLentPill();
   if (!transactionList) return;
   const catFilter = filterCategory ? filterCategory.value : 'ALL';
   const modeFilter = filterPayment ? filterPayment.value : 'ALL';
   const query = searchInput ? searchInput.value.trim().toLowerCase() : '';
 
-  const filtered = monthItems
+  const sourceItems = pendingLentFilterActive
+    ? (appData.expenses || [])
+        .filter((e) => e && e.isLent && !e.settled)
+        .slice()
+        .sort(compareTransactionsDesc)
+    : monthItems;
+
+  const filtered = sourceItems
     .filter((e) => (catFilter === 'ALL' ? true : e.category === catFilter))
     .filter((e) => (modeFilter === 'ALL' ? true : e.mode === modeFilter))
     .filter((e) => {
       if (!query) return true;
       return (
         (e.note && e.note.toLowerCase().includes(query)) ||
+        (e.lentTo && e.lentTo.toLowerCase().includes(query)) ||
         e.category.toLowerCase().includes(query) ||
         e.mode.toLowerCase().includes(query) ||
         String(e.amount).includes(query)
@@ -3696,14 +4175,21 @@ function renderTransactions(monthItems = AnalyticsEngine.getMonthExpenses(active
     });
 
   if (historyCount) {
-    historyCount.textContent = `Showing ${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`;
+    historyCount.textContent = pendingLentFilterActive
+      ? `Showing ${filtered.length} pending lent ${filtered.length === 1 ? 'entry' : 'entries'}`
+      : `Showing ${filtered.length} ${filtered.length === 1 ? 'entry' : 'entries'}`;
   }
 
   clearEl(transactionList);
 
   if (filtered.length === 0) {
     transactionList.appendChild(
-      createEl('p', { cls: 'empty-state', text: 'No matching expenses for this month.' })
+      createEl('p', {
+        cls: 'empty-state',
+        text: pendingLentFilterActive
+          ? 'No pending unsettled lent entries.'
+          : 'No matching expenses for this month.'
+      })
     );
     return;
   }
@@ -4520,6 +5006,7 @@ function closeAllModalsAndSheets(preserveUnseenWelcome = false) {
 
   closeAmountAssistBar();
   setCategoryPickerOpen(false);
+  setLentDrawerOpen(false, false);
   isSavingShortcut = false;
 
   if (document.activeElement && typeof document.activeElement.blur === 'function') {
@@ -4971,8 +5458,113 @@ const AppSelfTest = {
         throw new Error('Legacy row undefined check failed');
       }
 
+      // T8: Split / Lent accounting, pack/unpack round-trip & Under-Limit Streak
+      const lentPackSample = StorageService.unpackData(
+        JSON.parse(
+          StorageService.packData({
+            ...StorageService.emptyState(),
+            budgets: { '2026-10': 3000 },
+            expenses: [
+              {
+                id: 301,
+                amount: 200,
+                category: 'Food',
+                mode: 'UPI Lite',
+                date: '2026-10-12',
+                note: 'Dinner split',
+                updatedAt: Date.now(),
+                isLent: true,
+                lentAmount: 150,
+                lentTo: 'Rahul',
+                settled: false,
+                settledAt: null
+              },
+              {
+                id: 302,
+                amount: 120,
+                category: 'Travel',
+                mode: 'Cash',
+                date: '2026-10-11',
+                note: 'Metro',
+                updatedAt: Date.now()
+              }
+            ]
+          })
+        )
+      );
+      const unpackedLent = lentPackSample.expenses.find((x) => x.id === 301);
+      if (
+        !unpackedLent ||
+        !unpackedLent.isLent ||
+        unpackedLent.lentAmount !== 150 ||
+        unpackedLent.lentTo !== 'Rahul' ||
+        unpackedLent.settled !== false
+      ) {
+        throw new Error('Split/Lent pack/unpack failed');
+      }
+      const metricsBeforeSettle = AnalyticsEngine.calculateMonthMetrics('2026-10', lentPackSample);
+      if (
+        metricsBeforeSettle.spentThisMonth !== 320 ||
+        metricsBeforeSettle.personalSpentThisMonth !== 170 ||
+        metricsBeforeSettle.remainingBalance !== 2680
+      ) {
+        throw new Error('Unsettled lent wallet vs personal math failed');
+      }
+      unpackedLent.settled = true;
+      unpackedLent.settledAt = Date.now();
       AnalyticsEngine.invalidate();
-      Diagnostics.selfTestStatus = 'Passed (10/10)';
+      const metricsAfterSettle = AnalyticsEngine.calculateMonthMetrics('2026-10', lentPackSample);
+      if (
+        metricsAfterSettle.spentThisMonth !== 170 ||
+        metricsAfterSettle.remainingBalance !== 2830
+      ) {
+        throw new Error('Settled lent refund math failed');
+      }
+
+      const streakSample = {
+        ...StorageService.emptyState(),
+        expenses: [
+          {
+            id: 401,
+            amount: 200,
+            category: 'Food',
+            mode: 'Cash',
+            date: getLocalDateISOByOffset(0),
+            note: 'Covered friend',
+            updatedAt: Date.now(),
+            isLent: true,
+            lentAmount: 150,
+            lentTo: 'Rahul',
+            settled: false,
+            settledAt: null
+          },
+          {
+            id: 402,
+            amount: 80,
+            category: 'Travel',
+            mode: 'Cash',
+            date: getLocalDateISOByOffset(1),
+            note: 'Bus',
+            updatedAt: Date.now()
+          },
+          {
+            id: 403,
+            amount: 40,
+            category: 'Food',
+            mode: 'Cash',
+            date: getLocalDateISOByOffset(2),
+            note: 'Tea',
+            updatedAt: Date.now()
+          }
+        ]
+      };
+      const streakCheck = AnalyticsEngine.calculateUnderLimitStreak(streakSample, toPaise(100));
+      if (streakCheck.streak !== 3) {
+        throw new Error('Under-limit streak calculation failed');
+      }
+
+      AnalyticsEngine.invalidate();
+      Diagnostics.selfTestStatus = 'Passed (12/12)';
       return true;
     } catch (err) {
       AnalyticsEngine.invalidate();
