@@ -1,31 +1,45 @@
 /* ============================================================================
-   TRACKYOURRUPEE v9 — CHAMPAGNE GOLD & LIQUID GLASS DESIGN SYSTEM
-   #2E1A05 Deep Espresso • #5C3311 Warm Card • #D1A450 Champagne Gold • Strict CSP
+   TRACKYOURRUPEE v10 — LIQUID GLASS DESIGN SYSTEM
+   Espresso Glass (Dark) & Ivory Champagne Glass (Light) • Strict CSP Compliant
    ============================================================================ */
 
 /* ----------------------------------------------------------------------------
-   1. DESIGN TOKENS — CHAMPAGNE GOLD PALETTE
+   1. DESIGN TOKENS — DARK MODE ("ESPRESSO GLASS" — DEFAULT TOKEN BASE)
    ---------------------------------------------------------------------------- */
 :root {
-  /* Surface Hierarchy */
-  --bg-page: #2E1A05;
-  --bg-card: #5C3311;
-  --bg-elevated: #4A290D;
-  --bg-well: #3D220A;
+  /* Ambient Canvas & Surface Hierarchy */
+  --bg-page: #1A0E03;
+  --bg-ambient:
+    radial-gradient(circle at 14% 12%, rgba(209, 164, 80, 0.14) 0%, transparent 48%),
+    radial-gradient(circle at 86% 22%, rgba(166, 107, 46, 0.12) 0%, transparent 46%),
+    radial-gradient(circle at 50% 94%, rgba(209, 164, 80, 0.10) 0%, transparent 52%);
+
+  /* Frosted Glass Surfaces */
+  --bg-card: rgba(68, 41, 16, 0.46);
+  --glass-modal: rgba(54, 31, 11, 0.78);
+  --glass-border: rgba(242, 215, 164, 0.18);
+  --glass-sheen: rgba(255, 245, 225, 0.10);
+
+  /* Inset Pills, Inputs & Sub-Cards */
+  --bg-well: rgba(255, 245, 225, 0.06);
+  --bg-elevated: rgba(255, 245, 225, 0.10);
+  --inset-border: rgba(242, 215, 164, 0.15);
+  --select-option-bg: #2E1A05;
 
   /* Borders & Hairlines */
-  --border-subtle: rgba(166, 107, 46, 0.35);
-  --border-strong: rgba(166, 107, 46, 0.65);
+  --border-subtle: rgba(242, 215, 164, 0.18);
+  --border-strong: rgba(242, 215, 164, 0.34);
 
   /* Ink */
   --text-primary: #FFF5E1;
   --text-secondary: #F2D7A4;
-  --text-muted: #F2D7A4;
+  --text-muted: rgba(242, 215, 164, 0.82);
+  --placeholder-color: rgba(242, 215, 164, 0.46);
 
   /* Brand & Semantic Accents */
   --accent-primary: #D1A450;
-  --accent-primary-hover: #DFB565;
-  --accent-primary-soft: rgba(209, 164, 80, 0.16);
+  --accent-primary-hover: #E0B663;
+  --accent-primary-soft: rgba(209, 164, 80, 0.18);
   --accent-primary-border: rgba(209, 164, 80, 0.42);
 
   --accent-amber: #FBBF24;
@@ -35,11 +49,12 @@
   --accent-danger: #F87171;
   --accent-danger-soft: rgba(248, 113, 113, 0.16);
   --accent-danger-border: rgba(248, 113, 113, 0.40);
+  --danger-hover-text: #2E1A05;
 
   /* Status Health Tokens */
   --status-ok: #7CE0A3;
-  --status-ok-soft: rgba(124, 224, 163, 0.14);
-  --status-ok-border: rgba(124, 224, 163, 0.35);
+  --status-ok-soft: rgba(124, 224, 163, 0.15);
+  --status-ok-border: rgba(124, 224, 163, 0.36);
 
   /* Payment Mode Tokens */
   --mode-cash: #D1A450;
@@ -57,12 +72,44 @@
   --cat-shopping: #FDA4AF;
   --cat-other: #F2D7A4;
 
-  /* Interactive & Elevation */
+  /* Brand Badge & Buttons */
+  --brand-badge-bg: #D1A450;
+  --brand-badge-ink: #2E1A05;
+  --brand-badge-shadow: 0 2px 8px rgba(10, 5, 1, 0.44), inset 0 1px 0 rgba(255, 245, 225, 0.42);
   --btn-primary-text: #2E1A05;
-  --shadow-xs: 0 1px 2px rgba(18, 9, 2, 0.32);
-  --shadow-card: 0 2px 6px rgba(18, 9, 2, 0.36), 0 12px 28px -14px rgba(14, 7, 1, 0.62);
-  --shadow-modal: 0 26px 56px -12px rgba(12, 6, 1, 0.78), 0 4px 16px rgba(12, 6, 1, 0.45);
-  --focus-ring: 0 0 0 3px rgba(209, 164, 80, 0.25);
+  --btn-primary-shadow: 0 4px 14px rgba(10, 5, 1, 0.42), inset 0 1px 0 rgba(255, 245, 225, 0.38);
+
+  /* Interactive, Overlay & Toast */
+  --modal-backdrop-bg: rgba(14, 7, 1, 0.72);
+  --toast-bg: rgba(255, 245, 225, 0.94);
+  --toast-text: #2E1A05;
+  --toast-border: rgba(209, 164, 80, 0.55);
+  --toast-shadow: 0 12px 28px rgba(10, 5, 1, 0.52);
+  --toast-undo-bg: #2E1A05;
+  --toast-undo-text: #D1A450;
+
+  /* Liquid Glass Floating Tab Bar */
+  --tabbar-bg: rgba(46, 26, 5, 0.66);
+  --tabbar-border: rgba(242, 215, 164, 0.22);
+  --tabbar-shadow:
+    0 14px 34px rgba(10, 5, 1, 0.58),
+    inset 0 1px 0 rgba(255, 245, 225, 0.16),
+    inset 0 -1px 0 rgba(26, 14, 3, 0.48);
+  --tab-pill-bg: linear-gradient(180deg, rgba(209, 164, 80, 0.38) 0%, rgba(209, 164, 80, 0.20) 100%);
+  --tab-pill-border: rgba(242, 215, 164, 0.28);
+  --tab-pill-shadow:
+    0 4px 14px rgba(20, 10, 2, 0.36),
+    inset 0 1px 1px rgba(255, 245, 225, 0.34),
+    inset 0 -1px 1px rgba(166, 107, 46, 0.22);
+  --tab-text: rgba(242, 215, 164, 0.78);
+  --tab-text-active: #FFF5E1;
+  --tab-icon-active: #D1A450;
+
+  /* Elevation & Focus */
+  --shadow-xs: 0 1px 3px rgba(10, 5, 1, 0.32);
+  --shadow-card: 0 10px 28px -8px rgba(10, 5, 1, 0.50), inset 0 1px 0 var(--glass-sheen);
+  --shadow-modal: 0 26px 56px -12px rgba(10, 5, 1, 0.78), 0 4px 16px rgba(10, 5, 1, 0.45), inset 0 1px 0 var(--glass-sheen);
+  --focus-ring: 0 0 0 3px rgba(209, 164, 80, 0.26);
 
   /* Typography & Shape */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -74,27 +121,117 @@
   --scheme: dark;
 }
 
-/* Deep Burnished Espresso Variant when Appearance Toggle is Switched */
-[data-theme="dark"] {
-  --bg-page: #1F1103;
-  --bg-card: #46260B;
-  --bg-elevated: #381E08;
-  --bg-well: #2B1706;
+/* ----------------------------------------------------------------------------
+   1B. LIGHT MODE ("IVORY CHAMPAGNE GLASS")
+   Matches app.js Light Mode state (data-theme removed) + [data-theme="light"]
+   ---------------------------------------------------------------------------- */
+:root:not([data-theme="dark"]),
+[data-theme="light"] {
+  /* Ambient Canvas & Surface Hierarchy */
+  --bg-page: #FFF7E8;
+  --bg-ambient:
+    radial-gradient(circle at 14% 10%, rgba(242, 215, 164, 0.45) 0%, transparent 50%),
+    radial-gradient(circle at 88% 22%, rgba(209, 164, 80, 0.16) 0%, transparent 46%),
+    radial-gradient(circle at 52% 94%, rgba(242, 215, 164, 0.36) 0%, transparent 54%);
 
-  --border-subtle: rgba(166, 107, 46, 0.35);
-  --border-strong: rgba(209, 164, 80, 0.55);
+  /* Frosted Glass Surfaces */
+  --bg-card: rgba(255, 251, 242, 0.72);
+  --glass-modal: rgba(255, 251, 242, 0.88);
+  --glass-border: rgba(166, 107, 46, 0.22);
+  --glass-sheen: rgba(255, 255, 255, 0.78);
 
-  --text-primary: #FFF5E1;
-  --text-secondary: #F2D7A4;
-  --text-muted: #F2D7A4;
+  /* Inset Pills, Inputs & Sub-Cards */
+  --bg-well: rgba(242, 215, 164, 0.24);
+  --bg-elevated: rgba(242, 215, 164, 0.38);
+  --inset-border: rgba(166, 107, 46, 0.22);
+  --select-option-bg: #FFF7E8;
 
-  --accent-primary: #D1A450;
-  --accent-primary-hover: #E3BA6B;
-  --accent-primary-soft: rgba(209, 164, 80, 0.18);
-  --accent-primary-border: rgba(209, 164, 80, 0.45);
+  /* Borders & Hairlines */
+  --border-subtle: rgba(166, 107, 46, 0.22);
+  --border-strong: rgba(166, 107, 46, 0.42);
 
-  --btn-primary-text: #2E1A05;
-  --scheme: dark;
+  /* Ink */
+  --text-primary: #2E1A05;
+  --text-secondary: #6B421B;
+  --text-muted: #6B421B;
+  --placeholder-color: rgba(107, 66, 27, 0.56);
+
+  /* Brand & Semantic Accents */
+  --accent-primary: #A66B2E;
+  --accent-primary-hover: #8C5620;
+  --accent-primary-soft: rgba(166, 107, 46, 0.13);
+  --accent-primary-border: rgba(166, 107, 46, 0.34);
+
+  --accent-amber: #A15C07;
+  --accent-amber-soft: rgba(180, 83, 9, 0.13);
+  --accent-amber-border: rgba(180, 83, 9, 0.32);
+
+  --accent-danger: #B91C1C;
+  --accent-danger-soft: rgba(185, 28, 28, 0.11);
+  --accent-danger-border: rgba(185, 28, 28, 0.30);
+  --danger-hover-text: #FFF5E1;
+
+  /* High-Contrast Status Health Tokens */
+  --status-ok: #0F6B4A;
+  --status-ok-soft: rgba(15, 107, 74, 0.12);
+  --status-ok-border: rgba(15, 107, 74, 0.30);
+
+  /* Payment Mode Tokens */
+  --mode-cash: #7A4B16;
+  --mode-cash-soft: rgba(166, 107, 46, 0.16);
+  --mode-lite: #9A4D08;
+  --mode-lite-soft: rgba(217, 119, 6, 0.15);
+  --mode-bank: #4A331C;
+  --mode-bank-soft: rgba(107, 66, 27, 0.13);
+
+  /* Category Palette */
+  --cat-food: #B45309;
+  --cat-travel: #2563EB;
+  --cat-room: #A66B2E;
+  --cat-study: #9A6B16;
+  --cat-shopping: #BE123C;
+  --cat-other: #6B421B;
+
+  /* Brand Badge & Buttons */
+  --brand-badge-bg: #D1A450;
+  --brand-badge-ink: #2E1A05;
+  --brand-badge-shadow: 0 2px 8px rgba(107, 66, 27, 0.22), inset 0 1px 0 rgba(255, 251, 242, 0.65);
+  --btn-primary-text: #FFF5E1;
+  --btn-primary-shadow: 0 4px 14px rgba(107, 66, 27, 0.22), inset 0 1px 0 rgba(255, 245, 225, 0.34);
+
+  /* Interactive, Overlay & Toast */
+  --modal-backdrop-bg: rgba(46, 26, 5, 0.36);
+  --toast-bg: rgba(46, 26, 5, 0.92);
+  --toast-text: #FFF5E1;
+  --toast-border: rgba(209, 164, 80, 0.42);
+  --toast-shadow: 0 12px 26px rgba(46, 26, 5, 0.22);
+  --toast-undo-bg: #D1A450;
+  --toast-undo-text: #2E1A05;
+
+  /* Liquid Glass Floating Tab Bar */
+  --tabbar-bg: rgba(255, 250, 240, 0.78);
+  --tabbar-border: rgba(166, 107, 46, 0.24);
+  --tabbar-shadow:
+    0 12px 30px rgba(46, 26, 5, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(166, 107, 46, 0.12);
+  --tab-pill-bg: linear-gradient(180deg, rgba(209, 164, 80, 0.34) 0%, rgba(166, 107, 46, 0.22) 100%);
+  --tab-pill-border: rgba(166, 107, 46, 0.34);
+  --tab-pill-shadow:
+    0 3px 10px rgba(107, 66, 27, 0.14),
+    inset 0 1px 1px rgba(255, 255, 255, 0.65),
+    inset 0 -1px 1px rgba(166, 107, 46, 0.16);
+  --tab-text: #6B421B;
+  --tab-text-active: #2E1A05;
+  --tab-icon-active: #A66B2E;
+
+  /* Elevation & Focus */
+  --shadow-xs: 0 1px 3px rgba(46, 26, 5, 0.07);
+  --shadow-card: 0 8px 24px rgba(46, 26, 5, 0.07), inset 0 1px 0 var(--glass-sheen);
+  --shadow-modal: 0 22px 48px -12px rgba(46, 26, 5, 0.20), 0 4px 12px rgba(46, 26, 5, 0.08), inset 0 1px 0 var(--glass-sheen);
+  --focus-ring: 0 0 0 3px rgba(166, 107, 46, 0.20);
+
+  --scheme: light;
 }
 
 /* ----------------------------------------------------------------------------
@@ -115,13 +252,16 @@ html {
 body {
   font-family: var(--font-sans);
   background-color: var(--bg-page);
-  background-image: radial-gradient(circle at 50% 0%, rgba(92, 51, 17, 0.35) 0%, rgba(46, 26, 5, 0) 65%);
+  background-image: var(--bg-ambient);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+  background-size: cover;
   color: var(--text-primary);
   min-height: 100vh;
   padding: 20px;
   line-height: 1.48;
   font-variant-numeric: tabular-nums;
-  transition: background-color 0.2s ease, color 0.2s ease;
+  transition: background-color 0.24s ease, color 0.24s ease;
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
@@ -221,7 +361,7 @@ button {
 }
 
 /* ----------------------------------------------------------------------------
-   3. APP SHELL & TOP HEADER
+   3. APP SHELL & FROSTED GLASS TOP HEADER
    ---------------------------------------------------------------------------- */
 .app-shell {
   max-width: 1280px;
@@ -236,10 +376,13 @@ button {
   flex-direction: column;
   gap: 8px;
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-card);
   padding: 13px 18px;
+  transition: background-color 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
 }
 
 .topbar-main-row {
@@ -275,9 +418,9 @@ button {
   width: 30px;
   height: 30px;
   border-radius: 8px;
-  background: #D1A450;
-  color: #2E1A05;
-  box-shadow: 0 2px 8px rgba(46, 26, 5, 0.4), inset 0 1px 0 rgba(255, 245, 225, 0.45);
+  background: var(--brand-badge-bg);
+  color: var(--brand-badge-ink);
+  box-shadow: var(--brand-badge-shadow);
   flex-shrink: 0;
 }
 
@@ -292,14 +435,13 @@ button {
   font-weight: 800;
   letter-spacing: -0.025em;
   line-height: 1.15;
-  color: #FFF5E1;
+  color: var(--text-primary);
 }
 
 .subtitle,
 .muted-text {
   font-size: 0.8rem;
   color: var(--text-muted);
-  opacity: 0.88;
 }
 
 .mobile-sync-dot {
@@ -334,7 +476,7 @@ button {
   padding: 0 11px;
   border-radius: 999px;
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   color: var(--text-muted);
   font-size: 0.75rem;
   font-weight: 600;
@@ -346,7 +488,7 @@ button {
   align-items: center;
   gap: 6px;
   background: var(--bg-well);
-  border: 1.5px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 4px 10px;
   transition: border-color 0.18s ease, background-color 0.18s ease;
@@ -392,6 +534,7 @@ button {
 }
 
 .month-picker-wrap input[type="month"]:focus {
+  background: transparent;
   box-shadow: none;
 }
 
@@ -457,7 +600,7 @@ button {
   height: 31px;
   padding: 0 8px;
   border-radius: 999px;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   background: var(--bg-well);
   color: var(--text-secondary);
   font-size: 0.73rem;
@@ -481,14 +624,17 @@ button {
 }
 
 /* ----------------------------------------------------------------------------
-   4. CARDS & SUMMARY MODULES
+   4. FROSTED GLASS CARDS & SUMMARY MODULES
    ---------------------------------------------------------------------------- */
 .card {
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid var(--glass-border);
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-card);
   padding: 18px 20px;
+  transition: background-color 0.24s ease, border-color 0.24s ease, box-shadow 0.24s ease;
 }
 
 .card-header {
@@ -521,7 +667,7 @@ button {
   overflow: hidden;
 }
 
-/* Champagne Gold Top Accent Stripe on Wallet Hero Card */
+/* Top Status Accent Stripe on Wallet Hero Card */
 .wallet-module {
   border-top: 3px solid var(--accent-primary);
 }
@@ -593,7 +739,7 @@ button {
   font-weight: 800;
   letter-spacing: -0.03em;
   line-height: 1.1;
-  color: #FFF5E1;
+  color: var(--text-primary);
 }
 
 .wallet-mini-strip {
@@ -604,7 +750,7 @@ button {
 
 .wallet-mini-cell {
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 8px 10px;
   display: flex;
@@ -781,7 +927,7 @@ button {
   gap: 12px;
   padding: 12px 14px;
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
 }
 
@@ -845,7 +991,7 @@ button {
 
 .split-item {
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 9px 11px;
   display: flex;
@@ -870,7 +1016,7 @@ button {
 .tag-bank { color: var(--mode-bank); }
 
 /* ----------------------------------------------------------------------------
-   5. MAIN GRID & MODULAR FORM SYSTEM
+   5. MAIN GRID & TRANSLUCENT MODULAR FORM SYSTEM
    ---------------------------------------------------------------------------- */
 .main-grid {
   display: grid;
@@ -925,7 +1071,7 @@ label {
 input,
 select {
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   padding: 9px 12px;
@@ -935,8 +1081,13 @@ select {
   color-scheme: var(--scheme);
 }
 
+select option {
+  background-color: var(--select-option-bg);
+  color: var(--text-primary);
+}
+
 input::placeholder {
-  color: rgba(242, 215, 164, 0.48);
+  color: var(--placeholder-color);
 }
 
 input:focus,
@@ -987,8 +1138,8 @@ button:focus-visible {
   letter-spacing: -0.025em;
   height: 48px;
   background: var(--bg-well);
-  border-color: var(--border-subtle);
-  color: #FFF5E1;
+  border-color: var(--inset-border);
+  color: var(--text-primary);
 }
 
 .amount-input-wrap input:focus {
@@ -1005,7 +1156,7 @@ button:focus-visible {
   opacity: 0;
   margin-top: 0;
   padding: 0 10px;
-  border: 0 solid var(--border-subtle);
+  border: 0 solid var(--inset-border);
   border-radius: var(--radius-md);
   background: var(--bg-well);
   overflow: hidden;
@@ -1031,7 +1182,7 @@ button:focus-visible {
 .bump-chip {
   height: 31px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   background: var(--bg-card);
   color: var(--text-primary);
   font-size: 0.8rem;
@@ -1083,7 +1234,7 @@ button:focus-visible {
   min-height: 40px;
   padding: 6px 12px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   background: var(--bg-well);
   color: var(--text-primary);
   font-size: 0.94rem;
@@ -1141,7 +1292,7 @@ button:focus-visible {
   min-height: 36px;
   padding: 4px 7px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   background: var(--bg-well);
   color: var(--text-primary);
   font-size: 0.82rem;
@@ -1172,7 +1323,7 @@ button:focus-visible {
   background: var(--bg-well);
   padding: 3px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
 }
 
 .pill {
@@ -1226,7 +1377,7 @@ button:focus-visible {
   background: var(--accent-primary);
   color: var(--btn-primary-text);
   font-weight: 700;
-  box-shadow: 0 3px 12px rgba(46, 26, 5, 0.35), inset 0 1px 0 rgba(255, 245, 225, 0.38);
+  box-shadow: var(--btn-primary-shadow);
 }
 
 .btn-primary:hover {
@@ -1251,13 +1402,13 @@ button:focus-visible {
 
 .btn-danger-outline:hover {
   background: var(--accent-danger);
-  color: #2E1A05;
+  color: var(--danger-hover-text);
 }
 
 .btn-secondary {
   background: var(--bg-well);
   color: var(--text-primary);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
 }
 
 .btn-secondary:hover {
@@ -1270,7 +1421,7 @@ button:focus-visible {
   font-size: 0.77rem;
   background: var(--bg-well);
   color: var(--text-secondary);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: 999px;
 }
 
@@ -1325,7 +1476,7 @@ button:focus-visible {
   background: var(--bg-well);
   border-radius: 999px;
   overflow: hidden;
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
 }
 
 .bar-fill {
@@ -1366,7 +1517,7 @@ button:focus-visible {
   align-items: baseline;
   padding: 9px 13px;
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
 }
 
@@ -1396,7 +1547,7 @@ button:focus-visible {
   gap: 7px;
   padding: 10px 12px;
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   font-size: 0.86rem;
   flex-shrink: 0;
@@ -1477,7 +1628,7 @@ button:focus-visible {
 .cat-bar-track {
   width: 100%;
   height: 6px;
-  background: var(--bg-page);
+  background: var(--bg-elevated);
   border-radius: 999px;
   overflow: hidden;
 }
@@ -1542,7 +1693,7 @@ button:focus-visible {
 
 .clear-search-btn:hover {
   color: var(--text-primary);
-  background: var(--bg-card);
+  background: var(--bg-elevated);
 }
 
 .transaction-list {
@@ -1568,7 +1719,7 @@ button:focus-visible {
   align-items: center;
   gap: 10px;
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 10px 12px;
   transition: border-color 0.15s ease, background-color 0.15s ease;
@@ -1576,6 +1727,7 @@ button:focus-visible {
 
 .tx-item:hover {
   border-color: var(--border-strong);
+  background: var(--bg-elevated);
 }
 
 .tx-left {
@@ -1613,7 +1765,6 @@ button:focus-visible {
 .tx-meta {
   font-size: 0.77rem;
   color: var(--text-muted);
-  opacity: 0.86;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1646,7 +1797,7 @@ button:focus-visible {
   line-height: 1;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   background: var(--bg-card);
   color: var(--text-secondary);
   cursor: pointer;
@@ -1667,7 +1818,7 @@ button:focus-visible {
 .delete-btn:hover {
   background: var(--accent-danger);
   border-color: var(--accent-danger);
-  color: #2E1A05;
+  color: var(--danger-hover-text);
 }
 
 .empty-state {
@@ -1676,19 +1827,19 @@ button:focus-visible {
   font-size: 0.86rem;
   padding: 20px 12px;
   background: var(--bg-well);
-  border: 1px dashed var(--border-subtle);
+  border: 1px dashed var(--inset-border);
   border-radius: var(--radius-md);
 }
 
 /* ----------------------------------------------------------------------------
-   8. MODALS & BOTTOM-SHEET SYSTEM
+   8. FROSTED GLASS MODALS & BOTTOM-SHEET SYSTEM
    ---------------------------------------------------------------------------- */
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(24, 13, 2, 0.72);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background: var(--modal-backdrop-bg);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1698,8 +1849,10 @@ button:focus-visible {
 }
 
 .modal-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  background: var(--glass-modal);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-modal);
   border-radius: var(--radius-xl);
   max-width: 520px;
@@ -1753,7 +1906,7 @@ button:focus-visible {
   width: 100%;
   max-height: calc(100dvh - 64px);
   border-radius: var(--radius-xl);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--glass-border);
   padding: 16px 18px;
   gap: 10px;
 }
@@ -1816,7 +1969,7 @@ button:focus-visible {
 
 .welcome-list li {
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 10px 12px;
   display: flex;
@@ -1829,7 +1982,7 @@ button:focus-visible {
 }
 
 .welcome-list code {
-  background: var(--bg-page);
+  background: var(--bg-elevated);
   padding: 1px 5px;
   border-radius: 5px;
   color: var(--accent-primary);
@@ -1850,7 +2003,7 @@ button:focus-visible {
   gap: 12px;
   padding: 8px 12px;
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
 }
 
@@ -1892,7 +2045,7 @@ button:focus-visible {
   justify-content: space-between;
   gap: 10px;
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
   font-size: 0.84rem;
@@ -1951,7 +2104,7 @@ button:focus-visible {
   width: 34px;
   height: 34px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   background: var(--bg-well);
   color: var(--text-primary);
   cursor: pointer;
@@ -2010,7 +2163,7 @@ button:focus-visible {
   justify-content: space-between;
   gap: 8px;
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 9px 11px;
 }
@@ -2062,7 +2215,7 @@ button:focus-visible {
   width: 34px;
   height: 36px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   background: var(--bg-card);
   color: var(--text-primary);
   cursor: pointer;
@@ -2080,7 +2233,7 @@ button:focus-visible {
 
 .shortcut-editor-box {
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 12px;
   margin-bottom: 12px;
@@ -2121,7 +2274,7 @@ button:focus-visible {
   display: flex;
   flex-direction: column;
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   overflow: hidden;
   transition: border-color 0.16s ease;
@@ -2140,7 +2293,7 @@ button:focus-visible {
   min-height: 58px;
   padding: 10px 12px;
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   color: var(--text-primary);
   text-align: left;
@@ -2150,6 +2303,7 @@ button:focus-visible {
 
 .more-row:hover {
   border-color: var(--accent-primary);
+  background: var(--bg-elevated);
 }
 
 .more-group .more-row-expandable {
@@ -2207,7 +2361,6 @@ button:focus-visible {
 .more-desc {
   font-size: 0.77rem;
   color: var(--text-muted);
-  opacity: 0.85;
 }
 
 .more-tag {
@@ -2215,7 +2368,7 @@ button:focus-visible {
   border-radius: 999px;
   background: var(--bg-card);
   color: var(--accent-primary);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   font-size: 0.71rem;
   font-weight: 700;
 }
@@ -2259,7 +2412,7 @@ button:focus-visible {
   min-height: 50px;
   padding: 8px 10px;
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   border-radius: var(--radius-sm);
   color: var(--text-primary);
   text-align: left;
@@ -2297,7 +2450,9 @@ button:focus-visible {
   flex-wrap: wrap;
   gap: 10px;
   background: var(--bg-card);
-  border: 1px solid var(--border-subtle);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid var(--glass-border);
   box-shadow: var(--shadow-card);
   border-radius: var(--radius-xl);
   padding: 13px 20px;
@@ -2314,7 +2469,7 @@ button:focus-visible {
 
 .footer-link-btn {
   background: var(--bg-well);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid var(--inset-border);
   color: var(--accent-primary);
   border-radius: var(--radius-sm);
   padding: 5px 11px;
@@ -2340,12 +2495,14 @@ button:focus-visible {
   max-width: calc(100% - 24px);
   padding: 10px 16px;
   border-radius: 999px;
-  background: #FFF5E1;
-  color: #2E1A05;
-  border: 1px solid rgba(209, 164, 80, 0.55);
+  background: var(--toast-bg);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: var(--toast-text);
+  border: 1px solid var(--toast-border);
   font-size: 0.84rem;
   font-weight: 700;
-  box-shadow: 0 12px 28px rgba(14, 7, 1, 0.5);
+  box-shadow: var(--toast-shadow);
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 8px);
@@ -2359,8 +2516,8 @@ button:focus-visible {
 }
 
 .toast-undo-btn {
-  background: #2E1A05;
-  color: #D1A450;
+  background: var(--toast-undo-bg);
+  color: var(--toast-undo-text);
   border: none;
   border-radius: 999px;
   padding: 5px 12px;
@@ -2620,7 +2777,7 @@ button:focus-visible {
   #welcomeModal .modal-card {
     max-width: 100%;
     border-radius: 16px;
-    border: 1px solid var(--border-subtle);
+    border: 1px solid var(--glass-border);
     max-height: calc(100dvh - 128px - env(safe-area-inset-bottom));
     padding: 14px 15px;
     gap: 8px;
@@ -2844,7 +3001,7 @@ button:focus-visible {
   }
 
   /* --------------------------------------------------------------------------
-     LIQUID GLASS FLOATING PILL BOTTOM TAB BAR (4 TABS + SLIDING GOLD PILL)
+     LIQUID GLASS FLOATING PILL BOTTOM TAB BAR (4 TABS + SLIDING ACTIVE PILL)
      -------------------------------------------------------------------------- */
   .mobile-tabbar {
     position: fixed;
@@ -2859,15 +3016,12 @@ button:focus-visible {
     gap: 4px;
     padding: 5px;
     border-radius: 999px;
-    background: rgba(61, 34, 10, 0.72);
+    background: var(--tabbar-bg);
     -webkit-backdrop-filter: blur(18px) saturate(165%);
     backdrop-filter: blur(18px) saturate(165%);
-    border: 1px solid rgba(242, 215, 164, 0.25);
-    box-shadow:
-      0 14px 34px rgba(15, 8, 2, 0.58),
-      inset 0 1px 0 rgba(255, 245, 225, 0.20),
-      inset 0 -1px 0 rgba(46, 26, 5, 0.45);
-    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease;
+    border: 1px solid var(--tabbar-border);
+    box-shadow: var(--tabbar-shadow);
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s ease, background-color 0.24s ease, border-color 0.24s ease;
   }
 
   body.mtab-kb-open .mobile-tabbar,
@@ -2884,22 +3038,15 @@ button:focus-visible {
     left: 5px;
     width: calc((100% - 22px) / 4);
     border-radius: 999px;
-    background: linear-gradient(
-      180deg,
-      rgba(209, 164, 80, 0.36) 0%,
-      rgba(209, 164, 80, 0.20) 100%
-    );
+    background: var(--tab-pill-bg);
     -webkit-backdrop-filter: blur(12px);
     backdrop-filter: blur(12px);
-    border: 1px solid rgba(242, 215, 164, 0.25);
-    box-shadow:
-      0 4px 14px rgba(46, 26, 5, 0.36),
-      inset 0 1px 1px rgba(255, 245, 225, 0.34),
-      inset 0 -1px 1px rgba(166, 107, 46, 0.22);
+    border: 1px solid var(--tab-pill-border);
+    box-shadow: var(--tab-pill-shadow);
     pointer-events: none;
     z-index: 0;
     will-change: transform;
-    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+    transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), background 0.24s ease, border-color 0.24s ease;
   }
 
   body[data-mobile-tab="home"] .mobile-tab-indicator,
@@ -2935,7 +3082,7 @@ button:focus-visible {
     background: transparent;
     border: none;
     border-radius: 999px;
-    color: rgba(242, 215, 164, 0.78);
+    color: var(--tab-text);
     font-size: 0.71rem;
     font-weight: 600;
     line-height: 1.1;
@@ -2955,12 +3102,12 @@ button:focus-visible {
   }
 
   .mobile-tab.active {
-    color: #FFF5E1;
+    color: var(--tab-text-active);
     font-weight: 700;
   }
 
   .mobile-tab.active svg {
-    color: #D1A450;
+    color: var(--tab-icon-active);
     transform: translateY(-0.5px) scale(1.04);
   }
 
