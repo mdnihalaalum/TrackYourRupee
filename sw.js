@@ -1,16 +1,16 @@
 /**
- * TrackYourRupee Service Worker (tyr-v8)
+ * TrackYourRupee Service Worker (tyr-v9)
  * - Core app shell (HTML/CSS/JS/Manifest): Network-first with offline cache fallback.
  * - Icons (./icons/*): Cache-first with background refresh.
  * - Audio (.mp3) & HTTP Range (206) requests: Never intercepted so native playback works reliably.
  */
-const CACHE_NAME = 'tyr-v8';
+const CACHE_NAME = 'tyr-v9';
 
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './app.js',
+  './style.css?v=9',
+  './app.js?v=9',
   './manifest.json'
 ];
 
@@ -34,18 +34,29 @@ const ICON_PATHS = new Set([
   '/icons/icon-maskable-512.png'
 ]);
 
+function normalizeCacheKey(urlOrPath) {
+  const parsed = new URL(urlOrPath, self.location.origin);
+  return parsed.pathname.endsWith('/') ? '/' : parsed.pathname;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(async (cache) => {
       await Promise.all(
-        CORE_SHELL_ASSETS.map((url) =>
-          cache.add(new Request(url, { cache: 'reload' }))
-        )
+        CORE_SHELL_ASSETS.map(async (url) => {
+          const response = await fetch(new Request(url, { cache: 'reload' }));
+          if (response && response.status === 200) {
+            await cache.put(normalizeCacheKey(url), response);
+          }
+        })
       );
       await Promise.allSettled(
-        OPTIONAL_ICON_ASSETS.map((url) =>
-          cache.add(new Request(url, { cache: 'reload' })).catch(() => null)
-        )
+        OPTIONAL_ICON_ASSETS.map(async (url) => {
+          const response = await fetch(new Request(url, { cache: 'reload' }));
+          if (response && response.status === 200) {
+            await cache.put(normalizeCacheKey(url), response);
+          }
+        })
       );
     }).then(() => self.skipWaiting())
   );

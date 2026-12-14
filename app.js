@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * TRACKYOURRUPEE v8 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
+ * TRACKYOURRUPEE v9 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
  * ============================================================================
  * - Zero raw innerHTML on user data (safe DOM builder + SVG namespace helper)
  * - Zero runtime .style assignments (100% CSP style-src 'self' compliant)
@@ -10,6 +10,7 @@
  * - Serialized write queue + shortcut-order & rollback-safe Google Drive sync
  * - Quick Rupee Bumps (+10, +20, +50, +100, Clear) + Live Safe-Spend Preview
  * - Collapsible 3x2 mobile category picker & synced mobile header quick controls
+ * - Cold-launch / resume Home reset (pageshow + >8s visibilitychange) & 1-tap Shortcut Add Now
  * - 100% backward-compatible localStorage keys, v4 schema & ./icons/* paths
  */
 'use strict';
@@ -36,6 +37,7 @@ const AppConfig = Object.freeze({
   MAX_IMPORT_RECURRING: 100,
   MAX_IMPORT_BUDGETS: 240,
   RENDER_BATCH_SIZE: 150,
+  RESUME_HOME_THRESHOLD_MS: 8000,
   ISO_DATE_RE: /^\d{4}-\d{2}-\d{2}$/,
   ISO_MONTH_RE: /^\d{4}-\d{2}$/,
   STRICT_NUM_RE: /^\d+(?:\.\d{1,2})?$/,
@@ -196,9 +198,9 @@ function setSvgIcon(svgEl, name) {
   appendSvgShapes(svgEl, name);
 }
 
-function onEl(el, eventName, handler) {
+function onEl(el, eventName, handler, options) {
   if (el && typeof el.addEventListener === 'function') {
-    el.addEventListener(eventName, handler);
+    el.addEventListener(eventName, handler, options);
   }
 }
 
@@ -1868,7 +1870,7 @@ function buildTransactionRowNode(e) {
 }
 
 /* ============================================================================
-   11. SENIOR-DEV FEATURE: QUICK RUPEE BUMPS + LIVE SAFE-SPEND IMPACT PREVIEW
+   11. QUICK RUPEE BUMPS + LIVE SAFE-SPEND IMPACT PREVIEW
    ============================================================================ */
 let assistCloseTimer = null;
 
@@ -2366,7 +2368,7 @@ onEl(rollbackRestoreBtn, 'click', async () => {
    ============================================================================ */
 function applyTheme(theme, persist = true) {
   const isDark = theme === 'dark';
-  const statusBg = isDark ? '#0e1013' : '#f3f1ec';
+  const statusBg = isDark ? '#1F1103' : '#2E1A05';
   if (isDark) {
     document.documentElement.setAttribute('data-theme', 'dark');
     if (themeToggleBtn) themeToggleBtn.textContent = 'Light Mode';
@@ -3033,7 +3035,7 @@ function scrollAddExpenseIntoView(options = {}) {
     const keyboardActive =
       document.body.classList.contains('mtab-kb-open') ||
       document.body.classList.contains('kb-viewport-shrunk');
-    const bottomReserve = keyboardActive ? 18 : 76;
+    const bottomReserve = keyboardActive ? 18 : 88;
     const safeBottom = visibleHeight - bottomReserve;
     const safeTop = 12;
 
@@ -3726,7 +3728,7 @@ function renderTransactions(monthItems = AnalyticsEngine.getMonthExpenses(active
 }
 
 /* ============================================================================
-   20. SHORTCUTS MANAGER & MONTHLY FIXED BILLS MANAGER
+   20. SHORTCUTS MANAGER (1-TAP ADD NOW) & MONTHLY FIXED BILLS MANAGER
    ============================================================================ */
 const TAB_KEY = 'expenseflow_mobile_tab';
 const TABS = ['home', 'transactions', 'insights', 'more'];
@@ -3763,6 +3765,7 @@ const cancelShortcutEditBtn = document.getElementById('cancelShortcutEditBtn');
 
 let editingShortcutId = null;
 let pendingQuickLogShortcut = null;
+let isSavingShortcut = false;
 
 const recurringModal = document.getElementById('recurringModal');
 const addNewRecurringBtn = document.getElementById('addNewRecurringBtn');
@@ -3924,6 +3927,25 @@ async function commitShortcutExpense(sc, overrideAmount) {
   });
 }
 
+async function handleQuickLogConfirmAction(e) {
+  if (e) {
+    if (e.cancelable) e.preventDefault();
+    e.stopPropagation();
+  }
+  if (isSavingShortcut || !pendingQuickLogShortcut) return;
+  isSavingShortcut = true;
+  setTimeout(() => {
+    isSavingShortcut = false;
+  }, 400);
+
+  const sc = pendingQuickLogShortcut;
+  const amtVal = quickLogAmountInput ? quickLogAmountInput.value : '';
+  if (quickLogAmountInput && typeof quickLogAmountInput.blur === 'function') {
+    quickLogAmountInput.blur();
+  }
+  await commitShortcutExpense(sc, amtVal);
+}
+
 onEl(openQuickAddBtn, 'click', () => openShortcutsModal(false));
 onEl(openRecurringQuickBtn, 'click', openRecurringModal);
 onEl(headerShortcutsBtn, 'click', () => openShortcutsModal(false));
@@ -3931,13 +3953,10 @@ onEl(addNewShortcutModalBtn, 'click', startCreateShortcut);
 onEl(closeShortcutsBtn, 'click', () => closeShortcutsModal(false));
 onEl(closeShortcutsFooterBtn, 'click', () => closeShortcutsModal(false));
 
-onEl(confirmQuickLogBtn, 'click', async () => {
-  if (!pendingQuickLogShortcut) return;
-  await commitShortcutExpense(
-    pendingQuickLogShortcut,
-    quickLogAmountInput ? quickLogAmountInput.value : ''
-  );
-});
+/* Immediate 1-tap commit on pointerdown / touchstart before input blur shifts layout */
+onEl(confirmQuickLogBtn, 'pointerdown', handleQuickLogConfirmAction, { passive: false });
+onEl(confirmQuickLogBtn, 'touchstart', handleQuickLogConfirmAction, { passive: false });
+onEl(confirmQuickLogBtn, 'click', handleQuickLogConfirmAction);
 
 onEl(cancelQuickLogBtn, 'click', () => {
   pendingQuickLogShortcut = null;
@@ -3945,9 +3964,8 @@ onEl(cancelQuickLogBtn, 'click', () => {
 });
 
 onEl(quickLogAmountInput, 'keydown', (e) => {
-  if (e.key === 'Enter' && confirmQuickLogBtn) {
-    e.preventDefault();
-    confirmQuickLogBtn.click();
+  if (e.key === 'Enter') {
+    handleQuickLogConfirmAction(e);
   }
 });
 
@@ -4444,12 +4462,8 @@ onEl(recurringList, 'click', async (e) => {
 });
 
 /* ============================================================================
-   21. MOBILE TABS, HISTORY STATE MACHINE & MOBILE MORE MENU
+   21. MOBILE TABS, COLD-LAUNCH / RESUME HOME RESET & MOBILE MORE MENU
    ============================================================================ */
-function readSavedTab() {
-  const t = safeGetItem(TAB_KEY, 'home');
-  return TABS.includes(t) ? t : 'home';
-}
 
 function applyTabUI(tab, scrollTop) {
   if (!TABS.includes(tab)) tab = 'home';
@@ -4460,9 +4474,90 @@ function applyTabUI(tab, scrollTop) {
     if (on) btn.setAttribute('aria-current', 'page');
     else btn.removeAttribute('aria-current');
   });
-  safeSetItem(TAB_KEY, tab);
-  if (scrollTop) window.scrollTo(0, 0);
+  if (scrollTop) {
+    window.scrollTo(0, 0);
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+  }
 }
+
+function closeAllModalsAndSheets(preserveUnseenWelcome = false) {
+  const welcomeSeen = safeGetItem(StorageService.WELCOME_SEEN_KEY) === 'true';
+
+  if (backupHubModal && !backupHubModal.classList.contains('hidden')) {
+    closeModal(backupHubModal);
+  }
+  if (planCapsHubModal && !planCapsHubModal.classList.contains('hidden')) {
+    closeModal(planCapsHubModal);
+  }
+  if (editTxModal && !editTxModal.classList.contains('hidden')) {
+    closeEditTransactionModal();
+  }
+  if (categoryCapsModal && !categoryCapsModal.classList.contains('hidden')) {
+    closeModal(categoryCapsModal);
+  }
+  if (funEditionModal && !funEditionModal.classList.contains('hidden')) {
+    closeModal(funEditionModal);
+  }
+  if (recurringModal && !recurringModal.classList.contains('hidden')) {
+    closeRecurringModalUI();
+  }
+  if (shortcutsModal && !shortcutsModal.classList.contains('hidden')) {
+    closeShortcutsModalUI();
+  }
+  if (budgetPromptModal && !budgetPromptModal.classList.contains('hidden')) {
+    pendingExpenseEntry = null;
+    closeModal(budgetPromptModal);
+  }
+  if (welcomeModal && !welcomeModal.classList.contains('hidden')) {
+    if (!preserveUnseenWelcome || welcomeSeen) {
+      closeModal(welcomeModal);
+    }
+  }
+  if (budgetDrawer && !budgetDrawer.classList.contains('hidden')) {
+    budgetDrawer.classList.add('hidden');
+  }
+
+  closeAmountAssistBar();
+  setCategoryPickerOpen(false);
+  isSavingShortcut = false;
+
+  if (document.activeElement && typeof document.activeElement.blur === 'function') {
+    document.activeElement.blur();
+  }
+  document.body.classList.remove('mtab-kb-open', 'kb-viewport-shrunk');
+}
+
+function resetToHomeScreen(preserveUnseenWelcome = false) {
+  closeAllModalsAndSheets(preserveUnseenWelcome);
+  applyTabUI('home', true);
+  if (window.history && window.history.replaceState) {
+    window.history.replaceState({ tab: 'home' }, '');
+  }
+}
+
+let lastHiddenAt = 0;
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    lastHiddenAt = Date.now();
+  } else if (document.visibilityState === 'visible') {
+    const elapsed = lastHiddenAt > 0 ? Date.now() - lastHiddenAt : 0;
+    lastHiddenAt = 0;
+    if (elapsed > AppConfig.RESUME_HOME_THRESHOLD_MS) {
+      resetToHomeScreen(true);
+    }
+  }
+});
+
+window.addEventListener('pageshow', (event) => {
+  lastHiddenAt = 0;
+  if (event && event.persisted) {
+    resetToHomeScreen(true);
+  } else {
+    applyTabUI('home', true);
+  }
+});
 
 function setTab(tab, scrollTop, fromPopState = false) {
   if (!TABS.includes(tab)) tab = 'home';
@@ -4559,7 +4654,6 @@ function getMoreItems() {
   const scCount = (appData.shortcuts || []).length;
   const recCount = (appData.recurring || []).length;
   const capsCount = Object.keys(appData.categoryCaps || {}).length;
-  const totalUtilitiesCount = scCount + recCount + capsCount;
   const soundOn = SoundService.isEnabled();
   const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
   const driveTag = StorageService.accessToken
@@ -4618,7 +4712,7 @@ function getMoreItems() {
     {
       icon: isDark ? 'sun' : 'moon',
       title: 'Appearance',
-      desc: 'Switch between Warm Alabaster Light & Matte Obsidian Dark',
+      desc: 'Switch between Champagne Gold & Deep Espresso contrast',
       tag: isDark ? 'Dark' : 'Light',
       action: handleToggleTheme
     },
@@ -4915,7 +5009,7 @@ function registerOfflineServiceWorker() {
 }
 
 /* ============================================================================
-   23. BOOTSTRAPPING
+   23. BOOTSTRAPPING (ALWAYS OPENS ON HOME AT SCROLL 0,0)
    ============================================================================ */
 function init() {
   populateCategorySelects();
@@ -4937,6 +5031,13 @@ function init() {
 
   updateDiagnosticsReadout();
 
+  // Clear any legacy saved tab so cold startup always begins on Home at (0, 0)
+  safeRemoveItem(TAB_KEY);
+  applyTabUI('home', true);
+  if (window.history && window.history.replaceState) {
+    window.history.replaceState({ tab: 'home' }, '');
+  }
+
   if (safeGetItem(StorageService.WELCOME_SEEN_KEY) !== 'true') {
     openModalWithFocus(welcomeModal, closeWelcomeBtn);
   } else {
@@ -4951,16 +5052,6 @@ function init() {
 
   syncSearchClearBtn();
   renderMoreList();
-
-  const initialTab = readSavedTab();
-  applyTabUI(initialTab, false);
-  if (window.history && window.history.replaceState) {
-    window.history.replaceState({ tab: 'home' }, '');
-    if (initialTab !== 'home') {
-      window.history.pushState({ tab: initialTab }, '');
-    }
-  }
-
   renderAll();
 }
 
