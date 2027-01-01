@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * TRACKYOURRUPEE v12.3 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
+ * TRACKYOURRUPEE v12.4 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
  * ============================================================================
  * - Zero raw innerHTML on user data (safe DOM builder + SVG namespace helper)
  * - Zero runtime .style assignments (100% CSP style-src 'self' compliant)
@@ -21,7 +21,7 @@
 const APP_META = Object.freeze({
   created: '2026-11-07',
   updated: '2027-01-01',
-  version: 'tyr-v12.3'
+  version: 'tyr-v12.4'
 });
 
 const AppConfig = Object.freeze({
@@ -3148,8 +3148,12 @@ function getVisibleModal() {
 
 function openModalWithFocus(modalEl, initialFocusEl = null) {
   if (!modalEl) return;
+  const wasHidden = modalEl.classList.contains('hidden');
   lastFocusedBeforeModal = document.activeElement;
   modalEl.classList.remove('hidden');
+  if (wasHidden && modalEl.id) {
+    pushModalHistoryState(modalEl.id);
+  }
   setTimeout(() => {
     if (initialFocusEl && typeof initialFocusEl.focus === 'function') {
       initialFocusEl.focus();
@@ -3358,6 +3362,9 @@ onEl(editBudgetBtn, 'click', () => {
   }
   if (budgetInput) budgetInput.value = '';
   budgetDrawer.classList.toggle('hidden');
+  if (!budgetDrawer.classList.contains('hidden')) {
+    pushModalHistoryState('budgetDrawer');
+  }
   if (!budgetDrawer.classList.contains('hidden') && budgetInput) {
     budgetInput.focus();
     budgetInput.select();
@@ -4360,8 +4367,18 @@ function getCurrentTab() {
 }
 
 function pushModalHistoryState(modalName) {
-  if (window.history && window.history.pushState) {
-    window.history.pushState({ tab: getCurrentTab(), modal: modalName }, '');
+  try {
+    if (window.history && window.history.pushState) {
+      const cur = window.history.state;
+      if (cur && cur.tyrModal === modalName) return;
+      window.history.pushState(
+        { tyrView: getCurrentTab(), tyrModal: modalName },
+        '',
+        window.location.pathname
+      );
+    }
+  } catch {
+    /* ignore */
   }
 }
 
@@ -5109,8 +5126,12 @@ function closeAllModalsAndSheets(preserveUnseenWelcome = false) {
 function resetToHomeScreen(preserveUnseenWelcome = false) {
   closeAllModalsAndSheets(preserveUnseenWelcome);
   applyTabUI('home', true);
-  if (window.history && window.history.replaceState) {
-    window.history.replaceState({ tab: 'home' }, '');
+  try {
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({ tyrView: 'home', tyrModal: null }, '', window.location.pathname);
+    }
+  } catch {
+    /* ignore */
   }
 }
 
@@ -5148,24 +5169,25 @@ function setTab(tab, scrollTop, fromPopState = false) {
   if (!TABS.includes(tab)) tab = 'home';
   const prevTab = getCurrentTab();
 
-  if (!fromPopState && window.history && window.history.pushState && prevTab !== tab) {
-    if (tab === 'home') {
-      try {
-        window.history.replaceState({ tab: 'home' }, '');
-      } catch {
-        /* ignore */
+  if (!fromPopState && window.history && prevTab !== tab) {
+    try {
+      if (tab === 'home') {
+        window.history.replaceState({ tyrView: 'home', tyrModal: null }, '', window.location.pathname);
+      } else if (prevTab === 'home') {
+        window.history.pushState({ tyrView: tab, tyrModal: null }, '', window.location.pathname);
+      } else {
+        window.history.replaceState({ tyrView: tab, tyrModal: null }, '', window.location.pathname);
       }
-    } else if (prevTab === 'home') {
-      window.history.pushState({ tab }, '');
-    } else {
-      window.history.replaceState({ tab }, '');
+    } catch {
+      /* ignore */
     }
   }
 
   applyTabUI(tab, scrollTop);
 }
 
-window.addEventListener('popstate', (event) => {
+window.addEventListener('popstate', () => {
+  // Step 1: Close any open modal/sheet first (cleaning up temporary receipt blobs)
   if (typeof sharedReceiptModal !== 'undefined' && sharedReceiptModal && !sharedReceiptModal.classList.contains('hidden')) {
     closeSharedReceiptModal();
     return;
@@ -5203,6 +5225,7 @@ window.addEventListener('popstate', (event) => {
     return;
   }
   if (budgetPromptModal && !budgetPromptModal.classList.contains('hidden')) {
+    pendingExpenseEntry = null;
     closeModal(budgetPromptModal);
     return;
   }
@@ -5210,8 +5233,23 @@ window.addEventListener('popstate', (event) => {
     closeModal(welcomeModal);
     return;
   }
-  const targetTab = event.state && TABS.includes(event.state.tab) ? event.state.tab : 'home';
-  applyTabUI(targetTab, false);
+  if (budgetDrawer && !budgetDrawer.classList.contains('hidden')) {
+    budgetDrawer.classList.add('hidden');
+    return;
+  }
+
+  // Step 2: If on History / Insights / More, trace back to Home instead of exiting
+  if (getCurrentTab() !== 'home') {
+    applyTabUI('home', false);
+    try {
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({ tyrView: 'home', tyrModal: null }, '', window.location.pathname);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
+  // Step 3: Already on Home with no modals open — allow natural exit on next back gesture
 });
 
 onEl(tabbar, 'click', (e) => {
@@ -5795,6 +5833,7 @@ const sharedReceiptPreviewWrap = document.getElementById('sharedReceiptPreviewWr
 const sharedReceiptPreviewImg = document.getElementById('sharedReceiptPreviewImg');
 const sharedReceiptFileMeta = document.getElementById('sharedReceiptFileMeta');
 const sharedReceiptOcrStatus = document.getElementById('sharedReceiptOcrStatus');
+const sharedReceiptFallbackSmsBtn = document.getElementById('sharedReceiptFallbackSmsBtn');
 const sharedReceiptQuickAmounts = document.getElementById('sharedReceiptQuickAmounts');
 const sharedReceiptForm = document.getElementById('sharedReceiptForm');
 const sharedReceiptName = document.getElementById('sharedReceiptName');
@@ -6213,10 +6252,11 @@ function hasPendingSharedParam() {
 function clearSharedQueryParam() {
   try {
     if (window.history && window.history.replaceState) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('shared');
-      const cleanPath = url.pathname + (url.search || '') + (url.hash || '');
-      window.history.replaceState({ tab: 'home' }, '', cleanPath || './');
+      window.history.replaceState(
+        { tyrView: 'home', tyrModal: null },
+        '',
+        window.location.pathname
+      );
     }
   } catch {
     /* ignore */
@@ -6257,6 +6297,21 @@ function isAllowedReceiptBlob(blob) {
   if (size <= 0 || size > MAX_RECEIPT_BYTES) return false;
   if (!mime.startsWith('image/') || mime.includes('svg')) return false;
   return true;
+}
+
+function reconstructReceiptBlob(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const mime = typeof payload.fileType === 'string' ? payload.fileType.trim().toLowerCase() : 'image/jpeg';
+  if (!mime.startsWith('image/') || mime.includes('svg')) return null;
+
+  if (payload.fileBuffer instanceof ArrayBuffer && payload.fileBuffer.byteLength > 0 && payload.fileBuffer.byteLength <= MAX_RECEIPT_BYTES) {
+    const blob = new Blob([payload.fileBuffer], { type: mime });
+    return isAllowedReceiptBlob(blob) ? blob : null;
+  }
+  if (payload.fileBlob && isAllowedReceiptBlob(payload.fileBlob)) {
+    return payload.fileBlob;
+  }
+  return null;
 }
 
 function openShareTargetDb() {
@@ -6448,6 +6503,7 @@ function closeSharedReceiptModal() {
     if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.add('hidden');
     if (sharedReceiptFileMeta) sharedReceiptFileMeta.textContent = '';
     setReceiptOcrStatus('');
+    if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.add('hidden');
     if (sharedReceiptName) sharedReceiptName.value = '';
     if (sharedReceiptPrice) sharedReceiptPrice.value = '';
     if (sharedReceiptTime) sharedReceiptTime.value = '';
@@ -6499,7 +6555,7 @@ async function openSharedReceiptModalWithPayload(payload) {
     transientText = sharedParts.join(' ').slice(0, MAX_SMS_INPUT_LEN);
 
     const rejectedReason = payload.fileRejectedReason || '';
-    const validBlob = !rejectedReason && isAllowedReceiptBlob(payload.fileBlob) ? payload.fileBlob : null;
+    const validBlob = !rejectedReason ? reconstructReceiptBlob(payload) : null;
 
     if (rejectedReason === 'size') {
       setParseNotice(sharedReceiptNotice, 'Shared image exceeded the 10 MB limit and was skipped.', 'is-error');
@@ -6530,10 +6586,13 @@ async function openSharedReceiptModalWithPayload(payload) {
       if (ocrOutcome.status === 'ok' && ocrOutcome.text) {
         transientText = ocrOutcome.text;
         setReceiptOcrStatus('Local scan complete — sensitive IDs scrubbed.', false);
+        if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.add('hidden');
       } else if (ocrOutcome.status === 'timeout') {
-        setReceiptOcrStatus('Local scan timed out — tap a quick price or enter below.', true);
+        setReceiptOcrStatus('Local scan timed out — tap a quick price, enter below, or paste SMS.', true);
+        if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.remove('hidden');
       } else {
-        setReceiptOcrStatus('On-device OCR unavailable on this browser — tap a quick price or enter below.', true);
+        setReceiptOcrStatus('On-device OCR unavailable on this browser — use quick price or paste SMS.', true);
+        if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.remove('hidden');
       }
     }
 
@@ -6581,6 +6640,7 @@ async function openSharedReceiptModalWithPayload(payload) {
     // Always drop raw text and blob references immediately after extraction
     transientText = '';
     if (payload && typeof payload === 'object') {
+      payload.fileBuffer = null;
       payload.fileBlob = null;
       payload.text = '';
       payload.title = '';
@@ -6613,6 +6673,10 @@ async function checkAndHandleSharedTarget() {
 
 bindSingleTapAction(closeSharedReceiptBtn, 'receipt:close', closeSharedReceiptModal);
 bindSingleTapAction(cancelSharedReceiptBtn, 'receipt:cancel', closeSharedReceiptModal);
+bindSingleTapAction(sharedReceiptFallbackSmsBtn, 'receipt:fallbackSms', () => {
+  closeSharedReceiptModal();
+  openSmsParserModal();
+});
 
 onEl(sharedReceiptQuickAmounts, 'click', (e) => {
   const btn = e.target.closest('[data-receipt-amt]');
@@ -6691,7 +6755,7 @@ function init() {
   safeRemoveItem(TAB_KEY);
   applyTabUI('home', true);
   if (window.history && window.history.replaceState) {
-    window.history.replaceState({ tab: 'home' }, '');
+    window.history.replaceState({ tyrView: 'home', tyrModal: null }, '', window.location.pathname);
   }
 
   if (safeGetItem(StorageService.WELCOME_SEEN_KEY) !== 'true') {

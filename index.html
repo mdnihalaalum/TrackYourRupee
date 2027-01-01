@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=12.3" />
+  <link rel="stylesheet" href="style.css?v=12.4" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -570,6 +570,7 @@
           <img id="sharedReceiptPreviewImg" class="receipt-preview-img" alt="Temporary receipt preview" />
           <div class="receipt-file-meta muted-text" id="sharedReceiptFileMeta"></div>
           <div class="receipt-ocr-status hidden" id="sharedReceiptOcrStatus" role="status" aria-live="polite"></div>
+          <button type="button" class="btn btn-secondary btn-sm receipt-sms-fallback-btn hidden" id="sharedReceiptFallbackSmsBtn">Paste SMS Instead</button>
           <div class="receipt-quick-amounts" id="sharedReceiptQuickAmounts" role="group" aria-label="Quick price fills">
             <button type="button" class="bump-chip" data-receipt-amt="20">₹20</button>
             <button type="button" class="bump-chip" data-receipt-amt="50">₹50</button>
@@ -1166,6 +1167,6 @@
     <button type="button" class="toast-undo-btn hidden" id="mobileToastUndoBtn">Undo</button>
   </div>
 
-  <script src="app.js?v=12.3"></script>
+  <script src="app.js?v=12.4"></script>
 </body>
 </html>

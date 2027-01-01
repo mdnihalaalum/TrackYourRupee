@@ -1,5 +1,5 @@
 /* ============================================================================
-   TRACKYOURRUPEE v12.3 — OBSIDIAN & CHAMPAGNE GOLD DESIGN SYSTEM
+   TRACKYOURRUPEE v12.4 — OBSIDIAN & CHAMPAGNE GOLD DESIGN SYSTEM
    Obsidian & Champagne Gold (Dark) & Ivory Champagne Glass (Light) • Strict CSP
    ============================================================================ */
 
@@ -3759,4 +3759,9 @@ button:focus-visible {
   background: var(--accent-amber-soft);
   border-color: var(--accent-amber-border);
   color: var(--accent-amber);
+}
+
+.receipt-sms-fallback-btn {
+  width: 100%;
+  touch-action: manipulation;
 }

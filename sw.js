@@ -1,5 +1,5 @@
 /**
- * TrackYourRupee Service Worker (tyr-v12.3)
+ * TrackYourRupee Service Worker (tyr-v12.4)
  * - Static shell assets (HTML/CSS/JS/Manifest/Icons): Cache-first with background refresh for fast cold load.
  * - Non-blocking install & activate: Resilient pre-cache and safe cleanup without blocking startup.
  * - Audio (.mp3) & HTTP Range (206) requests: Never intercepted so native playback works reliably.
@@ -7,7 +7,7 @@
  *   size (<= 10 MB), stores transient payload privately in IndexedDB (NEVER in Cache Storage),
  *   and redirects 303 to /?shared=1.
  */
-const CACHE_NAME = 'tyr-v12.3';
+const CACHE_NAME = 'tyr-v12.4';
 const SHARE_DB_NAME = 'tyr-share-target-db';
 const SHARE_STORE_NAME = 'pending';
 const SHARE_RECORD_KEY = 'latest';
@@ -17,8 +17,8 @@ const MAX_SHARE_TEXT_LEN = 2000;
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=12.3',
-  './app.js?v=12.3',
+  './style.css?v=12.4',
+  './app.js?v=12.4',
   './manifest.json'
 ];
 
@@ -137,6 +137,7 @@ async function handleShareTarget(request) {
     title: '',
     text: '',
     url: '',
+    fileBuffer: null,
     fileBlob: null,
     fileName: '',
     fileType: '',
@@ -170,10 +171,12 @@ async function handleShareTarget(request) {
         if (!verifiedMime) {
           payload.fileRejectedReason = 'type';
         } else {
-          payload.fileBlob = new Blob([buf], { type: verifiedMime });
+          // Store raw ArrayBuffer alongside MIME/size so Android Chrome IDB never loses Blob bytes
+          payload.fileBuffer = buf;
+          payload.fileBlob = null;
           payload.fileName = name;
           payload.fileType = verifiedMime;
-          payload.fileSize = size;
+          payload.fileSize = buf.byteLength || size;
         }
       }
     }
