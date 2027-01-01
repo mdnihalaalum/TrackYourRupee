@@ -1,5 +1,5 @@
 /**
- * TrackYourRupee Service Worker (tyr-v12.5)
+ * TrackYourRupee Service Worker (tyr-v12.6-lite)
  * - Static shell assets (HTML/CSS/JS/Manifest/Icons): Cache-first with background refresh for fast cold load.
  * - Non-blocking install & activate: Resilient pre-cache and safe cleanup without blocking startup.
  * - Audio (.mp3) & HTTP Range (206) requests: Never intercepted so native playback works reliably.
@@ -7,7 +7,7 @@
  *   size (<= 10 MB), stores transient payload privately in IndexedDB (NEVER in Cache Storage),
  *   and redirects 303 to /?shared=1.
  */
-const CACHE_NAME = 'tyr-v12.5';
+const CACHE_NAME = 'tyr-v12.6-lite';
 const SHARE_DB_NAME = 'tyr-share-target-db';
 const SHARE_STORE_NAME = 'pending';
 const SHARE_RECORD_KEY = 'latest';
@@ -17,7 +17,7 @@ const MAX_SHARE_TEXT_LEN = 2000;
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=12.5',
+  './style.css?v=12.6-lite',
   './app.js?v=12.4',
   './manifest.json'
 ];
