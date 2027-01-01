@@ -1,12 +1,13 @@
 /**
- * TrackYourRupee Service Worker (tyr-v12.2)
- * - Core app shell (HTML/CSS/JS/Manifest): Network-first with offline cache fallback.
- * - Icons (./icons/*): Cache-first with background refresh.
+ * TrackYourRupee Service Worker (tyr-v12.3)
+ * - Static shell assets (HTML/CSS/JS/Manifest/Icons): Cache-first with background refresh for fast cold load.
+ * - Non-blocking install & activate: Resilient pre-cache and safe cleanup without blocking startup.
  * - Audio (.mp3) & HTTP Range (206) requests: Never intercepted so native playback works reliably.
  * - Web Share Target (POST /share-target): Validates same-origin, JPEG/PNG/WebP magic bytes &
- *   MIME/size (<= 10 MB), stores transient payload privately in IndexedDB, and redirects 303 to /?shared=1.
+ *   size (<= 10 MB), stores transient payload privately in IndexedDB (NEVER in Cache Storage),
+ *   and redirects 303 to /?shared=1.
  */
-const CACHE_NAME = 'tyr-v12.2';
+const CACHE_NAME = 'tyr-v12.3';
 const SHARE_DB_NAME = 'tyr-share-target-db';
 const SHARE_STORE_NAME = 'pending';
 const SHARE_RECORD_KEY = 'latest';
@@ -16,8 +17,8 @@ const MAX_SHARE_TEXT_LEN = 2000;
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=12.2',
-  './app.js?v=12.2',
+  './style.css?v=12.3',
+  './app.js?v=12.3',
   './manifest.json'
 ];
 
@@ -72,13 +73,11 @@ function detectRasterImageMime(arrayBuffer, declaredMime, fileName) {
   ) {
     return 'image/webp';
   }
-  // Fallback for other raster image/* (strictly excluding SVG)
   const norm = typeof declaredMime === 'string' ? declaredMime.trim().toLowerCase() : '';
   if (norm === 'image/jpg') return 'image/jpeg';
   if (norm.startsWith('image/') && !norm.includes('svg')) {
     return norm;
   }
-  // Android PhonePe fallback when MIME is omitted/octet-stream but extension is image
   const lowerName = typeof fileName === 'string' ? fileName.toLowerCase() : '';
   if (!norm || norm === 'application/octet-stream') {
     if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) return 'image/jpeg';
@@ -181,7 +180,7 @@ async function handleShareTarget(request) {
 
     await savePendingSharePayload(payload);
   } catch {
-    // Redirect cleanly even if formData parsing or IndexedDB storage fails
+    // Redirect cleanly to app shell even if formData or IndexedDB fails
   }
 
   return Response.redirect('/?shared=1', 303);
@@ -189,36 +188,38 @@ async function handleShareTarget(request) {
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(async (cache) => {
-      await Promise.all(
-        CORE_SHELL_ASSETS.map(async (url) => {
-          const response = await fetch(new Request(url, { cache: 'reload' }));
-          if (response && response.status === 200) {
-            await cache.put(normalizeCacheKey(url), response);
-          }
-        })
-      );
-      await Promise.allSettled(
-        OPTIONAL_ICON_ASSETS.map(async (url) => {
-          const response = await fetch(new Request(url, { cache: 'reload' }));
-          if (response && response.status === 200) {
-            await cache.put(normalizeCacheKey(url), response);
-          }
-        })
-      );
-    }).then(() => self.skipWaiting())
+    caches
+      .open(CACHE_NAME)
+      .then(async (cache) => {
+        await Promise.allSettled(
+          [...CORE_SHELL_ASSETS, ...OPTIONAL_ICON_ASSETS].map(async (url) => {
+            try {
+              const response = await fetch(new Request(url, { cache: 'reload' }));
+              if (isCacheableFullResponse(response)) {
+                await cache.put(normalizeCacheKey(url), response);
+              }
+            } catch {
+              /* non-blocking: skip failed asset during install */
+            }
+          })
+        );
+      })
+      .catch(() => {})
+      .then(() => self.skipWaiting())
   );
 });
 
 self.addEventListener('activate', (event) => {
+  // Non-blocking activation: claim clients immediately and prune old caches safely
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((key) => caches.delete(key))
+    Promise.allSettled([
+      self.clients.claim(),
+      caches.keys().then((keys) =>
+        Promise.allSettled(
+          keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))
+        )
       )
-    ).then(() => self.clients.claim())
+    ])
   );
 });
 
@@ -231,7 +232,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Web Share Target endpoint — strictly restricted to POST
+  // Web Share Target endpoint — strictly POST, NEVER touches Cache Storage
   if (url.pathname === '/share-target') {
     if (request.method !== 'POST') {
       event.respondWith(
@@ -248,6 +249,7 @@ self.addEventListener('fetch', (event) => {
 
   if (request.method !== 'GET') return;
 
+  // Never intercept audio or HTTP Range requests
   if (
     request.headers.has('range') ||
     request.destination === 'audio' ||
@@ -257,6 +259,20 @@ self.addEventListener('fetch', (event) => {
   }
 
   const normalizedPath = url.pathname.endsWith('/') ? '/' : url.pathname;
+  const isSharedNav = url.searchParams.has('shared');
+
+  // For /?shared=1 navigations: serve cached app shell immediately, NEVER cache ?shared=1 URL
+  if (isSharedNav && request.mode === 'navigate') {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache
+          .match('/index.html')
+          .then((cached) => cached || cache.match('/') || fetch(new Request('/index.html')))
+      )
+    );
+    return;
+  }
+
   const isCore = CORE_PATHS.has(normalizedPath);
   const isIcon = ICON_PATHS.has(normalizedPath);
 
@@ -264,39 +280,24 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (isCore || request.mode === 'navigate') {
-    event.respondWith(
-      caches.open(CACHE_NAME).then((cache) =>
-        fetch(request)
-          .then((response) => {
-            if (isCacheableFullResponse(response)) {
-              cache.put(normalizedPath, response.clone());
-            }
-            return response;
-          })
-          .catch(() =>
-            cache.match(normalizedPath).then(
-              (cached) => cached || cache.match('/index.html') || cache.match('./index.html')
-            )
-          )
-      )
-    );
-    return;
-  }
-
+  // Cache-first with background refresh for instant cold load across all static assets
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
       cache.match(normalizedPath).then((cached) => {
-        const networkFetch = fetch(request)
+        const networkRefresh = fetch(request)
           .then((response) => {
             if (isCacheableFullResponse(response)) {
               cache.put(normalizedPath, response.clone());
             }
             return response;
           })
-          .catch(() => cached);
+          .catch(() => cached || (request.mode === 'navigate' ? cache.match('/index.html') : undefined));
 
-        return cached || networkFetch;
+        if (cached) {
+          event.waitUntil(networkRefresh.catch(() => {}));
+          return cached;
+        }
+        return networkRefresh;
       })
     )
   );

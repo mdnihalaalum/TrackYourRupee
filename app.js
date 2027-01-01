@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * TRACKYOURRUPEE v12.2 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
+ * TRACKYOURRUPEE v12.3 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
  * ============================================================================
  * - Zero raw innerHTML on user data (safe DOM builder + SVG namespace helper)
  * - Zero runtime .style assignments (100% CSP style-src 'self' compliant)
@@ -21,7 +21,7 @@
 const APP_META = Object.freeze({
   created: '2026-11-07',
   updated: '2027-01-01',
-  version: 'tyr-v12.2'
+  version: 'tyr-v12.3'
 });
 
 const AppConfig = Object.freeze({
@@ -1609,6 +1609,7 @@ const budgetStatusSub = document.getElementById('budgetStatusSub');
 const walletSpentMini = document.getElementById('walletSpentMini');
 const walletTodayLimitBtn = document.getElementById('walletTodayLimitBtn');
 const walletTodayLimitText = document.getElementById('walletTodayLimitText');
+const walletSafePace = document.getElementById('walletSafePace');
 const walletBudgetNudge = document.getElementById('walletBudgetNudge');
 const walletNudgeText = document.getElementById('walletNudgeText');
 const walletNudgeSetBtn = document.getElementById('walletNudgeSetBtn');
@@ -2500,8 +2501,8 @@ function openBackupHubModal() {
 function closeBackupHubModal(fromPopState = false) {
   if (!backupHubModal || backupHubModal.classList.contains('hidden')) return;
   closeModal(backupHubModal);
-  if (!fromPopState && window.history && window.history.state && window.history.state.modal === 'backup') {
-    window.history.back();
+  if (!fromPopState && window.history && window.history.replaceState && window.history.state && window.history.state.modal === 'backup') {
+    try { window.history.replaceState({ tab: getCurrentTab() }, ''); } catch { /* ignore */ }
   }
 }
 
@@ -4031,6 +4032,21 @@ function renderSummaryAndSplit(monthExpenses = AnalyticsEngine.getMonthExpenses(
   if (todayStatusBadge) todayStatusBadge.textContent = todayStatusWord;
   setStatusClass(walletTodayLimitBtn, todayStatus);
 
+  if (walletSafePace) {
+    walletSafePace.classList.remove('is-warn', 'is-over');
+    if (dailyAllowancePaise > 0) {
+      const paceAmt = Math.round(fromPaise(dailyAllowancePaise));
+      walletSafePace.textContent = `Safe pace: ${formatINR(paceAmt)}/day (${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left)`;
+      if (todayStatus === 'yellow') walletSafePace.classList.add('is-warn');
+      else if (todayStatus === 'red') walletSafePace.classList.add('is-over');
+    } else if (metrics.remainingBalance < 0) {
+      walletSafePace.textContent = `Over budget by ${formatINR(Math.abs(metrics.remainingBalance))} (${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left)`;
+      walletSafePace.classList.add('is-over');
+    } else {
+      walletSafePace.textContent = '';
+    }
+  }
+
   renderUnderLimitStreak();
 
   let cashPaise = 0;
@@ -4375,8 +4391,8 @@ function openShortcutsModal(startInCreateMode = false) {
 function closeShortcutsModal(fromPopState = false) {
   if (!shortcutsModal || shortcutsModal.classList.contains('hidden')) return;
   closeShortcutsModalUI();
-  if (!fromPopState && window.history && window.history.state && window.history.state.modal === 'shortcuts') {
-    window.history.back();
+  if (!fromPopState && window.history && window.history.replaceState && window.history.state && window.history.state.modal === 'shortcuts') {
+    try { window.history.replaceState({ tab: getCurrentTab() }, ''); } catch { /* ignore */ }
   }
 }
 
@@ -4754,8 +4770,8 @@ function openRecurringModal() {
 function closeRecurringModal(fromPopState = false) {
   if (!recurringModal || recurringModal.classList.contains('hidden')) return;
   closeRecurringModalUI();
-  if (!fromPopState && window.history && window.history.state && window.history.state.modal === 'recurring') {
-    window.history.back();
+  if (!fromPopState && window.history && window.history.replaceState && window.history.state && window.history.state.modal === 'recurring') {
+    try { window.history.replaceState({ tab: getCurrentTab() }, ''); } catch { /* ignore */ }
   }
 }
 
@@ -5134,12 +5150,11 @@ function setTab(tab, scrollTop, fromPopState = false) {
 
   if (!fromPopState && window.history && window.history.pushState && prevTab !== tab) {
     if (tab === 'home') {
-      if (window.history.state && window.history.state.tab && window.history.state.tab !== 'home') {
-        applyTabUI('home', scrollTop);
-        window.history.back();
-        return;
+      try {
+        window.history.replaceState({ tab: 'home' }, '');
+      } catch {
+        /* ignore */
       }
-      window.history.replaceState({ tab: 'home' }, '');
     } else if (prevTab === 'home') {
       window.history.pushState({ tab }, '');
     } else {
@@ -5779,6 +5794,7 @@ const sharedReceiptNotice = document.getElementById('sharedReceiptNotice');
 const sharedReceiptPreviewWrap = document.getElementById('sharedReceiptPreviewWrap');
 const sharedReceiptPreviewImg = document.getElementById('sharedReceiptPreviewImg');
 const sharedReceiptFileMeta = document.getElementById('sharedReceiptFileMeta');
+const sharedReceiptOcrStatus = document.getElementById('sharedReceiptOcrStatus');
 const sharedReceiptQuickAmounts = document.getElementById('sharedReceiptQuickAmounts');
 const sharedReceiptForm = document.getElementById('sharedReceiptForm');
 const sharedReceiptName = document.getElementById('sharedReceiptName');
@@ -6182,7 +6198,9 @@ bindSingleTapAction(saveSmsParsedBtn, 'sms:save', async () => {
   }
 });
 
-/* --- Feature 1: PhonePe Share Receipt Intake (Privacy Scrubbing & 4-Field Allowlist) --- */
+/* --- Feature 1: PhonePe Share Receipt Intake (Local OCR + Privacy Scrub + Guaranteed Cleanup) --- */
+const LOCAL_OCR_TIMEOUT_MS = 4500;
+
 function hasPendingSharedParam() {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -6219,6 +6237,19 @@ function revokeReceiptObjectUrl() {
   }
 }
 
+function setReceiptOcrStatus(message, isWarn = false) {
+  if (!sharedReceiptOcrStatus) return;
+  sharedReceiptOcrStatus.classList.remove('is-warn');
+  if (!message) {
+    sharedReceiptOcrStatus.textContent = '';
+    sharedReceiptOcrStatus.classList.add('hidden');
+    return;
+  }
+  sharedReceiptOcrStatus.textContent = message;
+  if (isWarn) sharedReceiptOcrStatus.classList.add('is-warn');
+  sharedReceiptOcrStatus.classList.remove('hidden');
+}
+
 function isAllowedReceiptBlob(blob) {
   if (!blob || typeof blob !== 'object') return false;
   const size = Number(blob.size) || 0;
@@ -6250,61 +6281,94 @@ function openShareTargetDb() {
   });
 }
 
-async function consumePendingSharePayload() {
+async function clearPendingSharePayload() {
+  let db = null;
   try {
-    const db = await openShareTargetDb();
-    return await new Promise((resolve) => {
+    db = await openShareTargetDb();
+    await new Promise((resolve) => {
+      try {
+        const tx = db.transaction(SHARE_TARGET_STORE, 'readwrite');
+        tx.objectStore(SHARE_TARGET_STORE).delete(SHARE_TARGET_KEY);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  } catch {
+    /* ignore cleanup failure */
+  } finally {
+    if (db) {
+      try { db.close(); } catch { /* ignore */ }
+    }
+  }
+}
+
+async function consumePendingSharePayload() {
+  let db = null;
+  let found = null;
+  try {
+    db = await openShareTargetDb();
+    found = await new Promise((resolve) => {
       try {
         const tx = db.transaction(SHARE_TARGET_STORE, 'readwrite');
         const store = tx.objectStore(SHARE_TARGET_STORE);
         const getReq = store.get(SHARE_TARGET_KEY);
-        let found = null;
+        let result = null;
         getReq.onsuccess = () => {
-          found = getReq.result || null;
+          result = getReq.result || null;
           try {
             store.delete(SHARE_TARGET_KEY);
           } catch {
             /* ignore */
           }
         };
-        tx.oncomplete = () => {
-          db.close();
-          resolve(found);
-        };
-        tx.onerror = () => {
-          db.close();
-          resolve(found);
-        };
+        tx.oncomplete = () => resolve(result);
+        tx.onerror = () => resolve(result);
       } catch {
-        db.close();
         resolve(null);
       }
     });
+    return found;
   } catch (err) {
     Diagnostics.recordError('ShareTargetIDB', err);
     return null;
+  } finally {
+    if (db) {
+      try { db.close(); } catch { /* ignore */ }
+    }
+    await clearPendingSharePayload();
   }
 }
 
-async function tryOnDeviceImageOcr(imageBlob) {
+async function tryOnDeviceImageOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) {
+  let timerId = null;
+  let bitmap = null;
   try {
     if (typeof window.TextDetector !== 'function' || typeof createImageBitmap !== 'function') {
-      return '';
+      return { text: '', status: 'unsupported' };
     }
     const detector = new window.TextDetector();
-    const bitmap = await createImageBitmap(imageBlob);
-    try {
-      const blocks = await detector.detect(bitmap);
-      if (!Array.isArray(blocks) || blocks.length === 0) return '';
-      return blocks
+    bitmap = await createImageBitmap(imageBlob);
+    const ocrPromise = detector.detect(bitmap).then((blocks) => {
+      if (!Array.isArray(blocks) || blocks.length === 0) return { text: '', status: 'empty' };
+      const joined = blocks
         .map((b) => (b && typeof b.rawValue === 'string' ? b.rawValue : ''))
         .join(' ')
         .slice(0, MAX_SMS_INPUT_LEN);
-    } finally {
-      if (typeof bitmap.close === 'function') bitmap.close();
-    }
+      return { text: joined, status: joined.trim() ? 'ok' : 'empty' };
+    });
+    const timeoutPromise = new Promise((resolve) => {
+      timerId = setTimeout(() => resolve({ text: '', status: 'timeout' }), timeoutMs);
+    });
+    return await Promise.race([ocrPromise, timeoutPromise]);
   } catch {
-    return '';
+    return { text: '', status: 'error' };
+  } finally {
+    if (timerId !== null) clearTimeout(timerId);
+    if (bitmap && typeof bitmap.close === 'function') {
+      try { bitmap.close(); } catch { /* ignore */ }
+    }
   }
 }
 
@@ -6355,7 +6419,6 @@ function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
     /@[a-z]{2,15}\b/i.test(rawCapped);
   const isUpiLite = /\bupi\s*lite\b/i.test(rawCapped);
 
-  // Run privacy redaction BEFORE parsing
   const scrubbed = redactSensitiveReceiptText(rawCapped);
   const parsed = parseIndianSmsOrUpi(scrubbed);
 
@@ -6381,19 +6444,25 @@ function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
 }
 
 function closeSharedReceiptModal() {
-  revokeReceiptObjectUrl();
-  if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.add('hidden');
-  if (sharedReceiptFileMeta) sharedReceiptFileMeta.textContent = '';
-  if (sharedReceiptName) sharedReceiptName.value = '';
-  if (sharedReceiptPrice) sharedReceiptPrice.value = '';
-  if (sharedReceiptTime) sharedReceiptTime.value = '';
-  setParseNotice(sharedReceiptNotice, '');
-  closeModal(sharedReceiptModal);
+  try {
+    if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.add('hidden');
+    if (sharedReceiptFileMeta) sharedReceiptFileMeta.textContent = '';
+    setReceiptOcrStatus('');
+    if (sharedReceiptName) sharedReceiptName.value = '';
+    if (sharedReceiptPrice) sharedReceiptPrice.value = '';
+    if (sharedReceiptTime) sharedReceiptTime.value = '';
+    setParseNotice(sharedReceiptNotice, '');
+    closeModal(sharedReceiptModal);
+  } finally {
+    revokeReceiptObjectUrl();
+    clearPendingSharePayload();
+  }
 }
 
 function openSharedReceiptFallbackModal(message) {
   if (!sharedReceiptModal) return;
   revokeReceiptObjectUrl();
+  setReceiptOcrStatus('');
   if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.add('hidden');
   if (sharedReceiptName) sharedReceiptName.value = '';
   if (sharedReceiptPrice) sharedReceiptPrice.value = '';
@@ -6417,93 +6486,129 @@ async function openSharedReceiptModalWithPayload(payload) {
   }
 
   revokeReceiptObjectUrl();
+  setReceiptOcrStatus('');
 
-  const sharedParts = [payload.title, payload.text, payload.url]
-    .map((s) => String(s || '').trim())
-    .filter(Boolean);
-  let transientText = sharedParts.join(' ').slice(0, MAX_SMS_INPUT_LEN);
-
+  let transientText = '';
   let hasImage = false;
-  if (payload.fileRejectedReason === 'size') {
-    setParseNotice(sharedReceiptNotice, 'Shared image exceeded the 10 MB limit and was skipped.', 'is-error');
-  } else if (payload.fileRejectedReason === 'type') {
-    setParseNotice(sharedReceiptNotice, 'Unsupported file type skipped. Only PNG/JPG/WebP images are allowed.', 'is-error');
-  } else if (isAllowedReceiptBlob(payload.fileBlob)) {
-    hasImage = true;
-    activeReceiptObjectUrl = URL.createObjectURL(payload.fileBlob);
-    if (sharedReceiptPreviewImg) sharedReceiptPreviewImg.src = activeReceiptObjectUrl;
-    if (sharedReceiptFileMeta) {
-      const kb = Math.max(1, Math.round(payload.fileBlob.size / 1024));
-      sharedReceiptFileMeta.textContent = `Temporary preview (${kb} KB) — discarded on close`;
+  let ocrOutcome = null;
+
+  try {
+    const sharedParts = [payload.title, payload.text, payload.url]
+      .map((s) => String(s || '').trim())
+      .filter(Boolean);
+    transientText = sharedParts.join(' ').slice(0, MAX_SMS_INPUT_LEN);
+
+    const rejectedReason = payload.fileRejectedReason || '';
+    const validBlob = !rejectedReason && isAllowedReceiptBlob(payload.fileBlob) ? payload.fileBlob : null;
+
+    if (rejectedReason === 'size') {
+      setParseNotice(sharedReceiptNotice, 'Shared image exceeded the 10 MB limit and was skipped.', 'is-error');
+    } else if (rejectedReason === 'type') {
+      setParseNotice(sharedReceiptNotice, 'Unsupported file type skipped. Only PNG/JPG/WebP images are allowed.', 'is-error');
+    } else if (validBlob) {
+      hasImage = true;
+      activeReceiptObjectUrl = URL.createObjectURL(validBlob);
+      if (sharedReceiptPreviewImg) sharedReceiptPreviewImg.src = activeReceiptObjectUrl;
+      if (sharedReceiptFileMeta) {
+        const kb = Math.max(1, Math.round(validBlob.size / 1024));
+        sharedReceiptFileMeta.textContent = `Temporary preview (${kb} KB) — discarded on close`;
+      }
+      if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.remove('hidden');
+    } else if (sharedReceiptPreviewWrap) {
+      sharedReceiptPreviewWrap.classList.add('hidden');
     }
-    if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.remove('hidden');
 
-    if (!transientText) {
-      const ocrText = await tryOnDeviceImageOcr(payload.fileBlob);
-      if (ocrText) transientText = ocrText;
+    // Open review sheet immediately so user sees preview & live OCR status without cold-load delay
+    const now24 = time12To24Hour(formatTime12Hour(new Date())) || '';
+    if (sharedReceiptTime && !sharedReceiptTime.value) sharedReceiptTime.value = now24;
+    if (sharedReceiptMode) sharedReceiptMode.value = 'Bank Account';
+    openModalWithFocus(sharedReceiptModal, sharedReceiptPrice);
+
+    if (validBlob && !transientText) {
+      setReceiptOcrStatus('Scanning receipt locally (no upload)...', false);
+      ocrOutcome = await tryOnDeviceImageOcr(validBlob, LOCAL_OCR_TIMEOUT_MS);
+      if (ocrOutcome.status === 'ok' && ocrOutcome.text) {
+        transientText = ocrOutcome.text;
+        setReceiptOcrStatus('Local scan complete — sensitive IDs scrubbed.', false);
+      } else if (ocrOutcome.status === 'timeout') {
+        setReceiptOcrStatus('Local scan timed out — tap a quick price or enter below.', true);
+      } else {
+        setReceiptOcrStatus('On-device OCR unavailable on this browser — tap a quick price or enter below.', true);
+      }
     }
-  } else if (sharedReceiptPreviewWrap) {
-    sharedReceiptPreviewWrap.classList.add('hidden');
-  }
 
-  const fields = extractAllowlistedReceiptFields(transientText, hasImage);
+    const fields = extractAllowlistedReceiptFields(transientText, hasImage);
 
-  // Immediately clear transient references so raw text / blob are eligible for GC
-  transientText = '';
-  payload.fileBlob = null;
-  payload.text = '';
-  payload.title = '';
-  payload.url = '';
-
-  if (sharedReceiptName) sharedReceiptName.value = fields.name;
-  if (sharedReceiptPrice) {
-    sharedReceiptPrice.value = fields.price !== null ? String(fields.price) : '';
-  }
-  if (sharedReceiptTime) sharedReceiptTime.value = fields.time24;
-  if (sharedReceiptMode) sharedReceiptMode.value = fields.mode;
-
-  if (!payload.fileRejectedReason) {
-    if (fields.isCreditWarning) {
-      setParseNotice(
-        sharedReceiptNotice,
-        'Warning: Shared receipt looks like a credit or refund. Confirm before adding.',
-        'is-warn'
-      );
-    } else if (fields.price !== null) {
-      setParseNotice(
-        sharedReceiptNotice,
-        `Sensitive IDs scrubbed. Extracted ${formatINR(fields.price)} — tap Add Expense to save.`,
-        'is-ok'
-      );
-    } else if (hasImage) {
-      setParseNotice(
-        sharedReceiptNotice,
-        'Receipt preview attached (not saved). Confirm Name, Price, Time & Mode below.',
-        'is-ok'
-      );
-    } else {
-      setParseNotice(
-        sharedReceiptNotice,
-        'Sensitive IDs scrubbed. Review Name, Price, Time & Mode before saving.',
-        'is-warn'
-      );
+    if (sharedReceiptName) sharedReceiptName.value = fields.name;
+    if (sharedReceiptPrice) {
+      sharedReceiptPrice.value = fields.price !== null ? String(fields.price) : '';
     }
-  }
+    if (sharedReceiptTime) sharedReceiptTime.value = fields.time24;
+    if (sharedReceiptMode) sharedReceiptMode.value = fields.mode;
 
-  openModalWithFocus(sharedReceiptModal, fields.price === null ? sharedReceiptPrice : saveSharedReceiptBtn);
+    if (!rejectedReason) {
+      if (fields.isCreditWarning) {
+        setParseNotice(
+          sharedReceiptNotice,
+          'Warning: Shared receipt looks like a credit or refund. Confirm before adding.',
+          'is-warn'
+        );
+      } else if (fields.price !== null) {
+        setParseNotice(
+          sharedReceiptNotice,
+          `Sensitive IDs scrubbed. Extracted ${formatINR(fields.price)} — tap Add Expense to save.`,
+          'is-ok'
+        );
+      } else if (hasImage) {
+        setParseNotice(
+          sharedReceiptNotice,
+          'Receipt preview attached (not saved). Confirm Name, Price, Time & Mode below.',
+          'is-ok'
+        );
+      } else {
+        setParseNotice(
+          sharedReceiptNotice,
+          'Sensitive IDs scrubbed. Review Name, Price, Time & Mode before saving.',
+          'is-warn'
+        );
+      }
+    }
+  } catch (err) {
+    Diagnostics.recordError('SharedReceiptOpen', err);
+    revokeReceiptObjectUrl();
+    setParseNotice(sharedReceiptNotice, 'Could not read shared receipt. Enter Name, Price, Time & Mode below.', 'is-warn');
+  } finally {
+    // Always drop raw text and blob references immediately after extraction
+    transientText = '';
+    if (payload && typeof payload === 'object') {
+      payload.fileBlob = null;
+      payload.text = '';
+      payload.title = '';
+      payload.url = '';
+    }
+    await clearPendingSharePayload();
+  }
 }
 
 async function checkAndHandleSharedTarget() {
   if (!hasPendingSharedParam()) return;
-  clearSharedQueryParam();
-  const payload = await consumePendingSharePayload();
-  if (!payload) {
-    openSharedReceiptFallbackModal(
-      'Opened outside a Share Receipt session. Share from PhonePe or enter the 4 fields below.'
-    );
-    return;
+  try {
+    clearSharedQueryParam();
+    const payload = await consumePendingSharePayload();
+    if (!payload) {
+      openSharedReceiptFallbackModal(
+        'Opened outside a Share Receipt session. Share from PhonePe or enter the 4 fields below.'
+      );
+      return;
+    }
+    await openSharedReceiptModalWithPayload(payload);
+  } catch (err) {
+    Diagnostics.recordError('ShareTargetIntake', err);
+    revokeReceiptObjectUrl();
+    await clearPendingSharePayload();
+    applyTabUI('home', true);
+    showAppToast('Could not open shared receipt. Returned to Home.');
   }
-  await openSharedReceiptModalWithPayload(payload);
 }
 
 bindSingleTapAction(closeSharedReceiptBtn, 'receipt:close', closeSharedReceiptModal);
@@ -6524,28 +6629,37 @@ onEl(sharedReceiptForm, 'submit', (e) => {
 });
 
 bindSingleTapAction(saveSharedReceiptBtn, 'receipt:save', async () => {
-  const cleanName = sanitizeText(
-    redactSensitiveReceiptText(sharedReceiptName ? sharedReceiptName.value : ''),
-    60
-  );
-  const rawTime24 = sharedReceiptTime ? sharedReceiptTime.value.trim() : '';
-  const time12 = rawTime24 ? time24To12Hour(rawTime24) : formatTime12Hour(new Date());
-  const mode =
-    sharedReceiptMode && VALID_MODES.has(sharedReceiptMode.value)
-      ? sharedReceiptMode.value
-      : 'Bank Account';
-  const inferredCategory = inferCategoryFromMerchant(cleanName);
+  let saved = false;
+  try {
+    const cleanName = sanitizeText(
+      redactSensitiveReceiptText(sharedReceiptName ? sharedReceiptName.value : ''),
+      60
+    );
+    const rawTime24 = sharedReceiptTime ? sharedReceiptTime.value.trim() : '';
+    const time12 = rawTime24 ? time24To12Hour(rawTime24) : formatTime12Hour(new Date());
+    const mode =
+      sharedReceiptMode && VALID_MODES.has(sharedReceiptMode.value)
+        ? sharedReceiptMode.value
+        : 'Bank Account';
+    const inferredCategory = inferCategoryFromMerchant(cleanName);
 
-  const ok = await commitParsedExpenseEntry({
-    amount: sharedReceiptPrice ? sharedReceiptPrice.value : '',
-    category: VALID_CATEGORIES.has(inferredCategory) ? inferredCategory : 'Other',
-    mode,
-    date: getTodayISO(),
-    note: cleanName,
-    time12
-  });
-  if (ok) {
-    closeSharedReceiptModal();
+    saved = await commitParsedExpenseEntry({
+      amount: sharedReceiptPrice ? sharedReceiptPrice.value : '',
+      category: VALID_CATEGORIES.has(inferredCategory) ? inferredCategory : 'Other',
+      mode,
+      date: getTodayISO(),
+      note: cleanName,
+      time12
+    });
+  } catch (err) {
+    Diagnostics.recordError('SharedReceiptSave', err);
+    showAppToast('Could not save shared receipt. Please try again.');
+  } finally {
+    if (saved) {
+      closeSharedReceiptModal();
+    } else {
+      await clearPendingSharePayload();
+    }
   }
 });
 
@@ -6553,6 +6667,7 @@ bindSingleTapAction(saveSharedReceiptBtn, 'receipt:save', async () => {
    23. BOOTSTRAPPING (ALWAYS OPENS ON HOME AT SCROLL 0,0)
    ============================================================================ */
 function init() {
+  try {
   populateCategorySelects();
   SoundService.preload();
   StorageService.cleanupExpiredPreRestoreSnapshot();
@@ -6596,6 +6711,11 @@ function init() {
   renderMoreList();
   renderAll();
   checkAndHandleSharedTarget();
+  } catch (err) {
+    Diagnostics.recordError('Init', err);
+    applyTabUI('home', true);
+    showAppToast('Recovered to Home screen after startup issue');
+  }
 }
 
 init();
