@@ -1,5 +1,5 @@
 /* ============================================================================
-   TRACKYOURRUPEE v12 — OBSIDIAN & CHAMPAGNE GOLD DESIGN SYSTEM
+   TRACKYOURRUPEE v12.2 — OBSIDIAN & CHAMPAGNE GOLD DESIGN SYSTEM
    Obsidian & Champagne Gold (Dark) & Ivory Champagne Glass (Light) • Strict CSP
    ============================================================================ */
 
@@ -48,10 +48,10 @@
   --accent-danger-border: rgba(248, 113, 113, 0.36);
   --danger-hover-text: #0B0C0E;
 
-  /* Status Health Tokens */
-  --status-ok: #7CE0A3;
-  --status-ok-soft: rgba(124, 224, 163, 0.14);
-  --status-ok-border: rgba(124, 224, 163, 0.34);
+  /* Status Health Tokens (Obsidian & Champagne Gold — Zero Green) */
+  --status-ok: #D1A450;
+  --status-ok-soft: rgba(209, 164, 80, 0.16);
+  --status-ok-border: rgba(209, 164, 80, 0.38);
 
   /* Payment Mode Tokens */
   --mode-cash: #D1A450;
@@ -168,10 +168,10 @@
   --accent-danger-border: rgba(185, 28, 28, 0.30);
   --danger-hover-text: #FFF5E1;
 
-  /* High-Contrast Status Health Tokens */
-  --status-ok: #0F6B4A;
-  --status-ok-soft: rgba(15, 107, 74, 0.12);
-  --status-ok-border: rgba(15, 107, 74, 0.30);
+  /* High-Contrast Status Health Tokens (Ivory Champagne — Zero Green) */
+  --status-ok: #A66B2E;
+  --status-ok-soft: rgba(166, 107, 46, 0.14);
+  --status-ok-border: rgba(166, 107, 46, 0.36);
 
   /* Payment Mode Tokens */
   --mode-cash: #7A4B16;
@@ -486,11 +486,32 @@ button {
   border: 1px solid var(--inset-border);
   border-radius: var(--radius-md);
   padding: 4px 10px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
 }
 
 .month-picker-wrap.status-green { border-color: var(--accent-primary-border); }
 .month-picker-wrap.status-yellow { border-color: var(--accent-amber-border); }
 .month-picker-wrap.status-red { border-color: var(--accent-danger-border); }
+
+.month-picker-wrap:focus-within,
+.month-picker-wrap:focus-visible,
+.month-picker-wrap:active {
+  border-color: var(--accent-primary);
+  background: var(--bg-elevated);
+  box-shadow: var(--focus-ring);
+  outline: none;
+}
+
+.month-picker-wrap.status-yellow:focus-within,
+.month-picker-wrap.status-yellow:active {
+  border-color: var(--accent-amber);
+}
+
+.month-picker-wrap.status-red:focus-within,
+.month-picker-wrap.status-red:active {
+  border-color: var(--accent-danger);
+}
 
 .custom-cal-icon {
   display: inline-flex;
@@ -527,9 +548,11 @@ button {
   box-shadow: none;
 }
 
-.month-picker-wrap input[type="month"]:focus {
+.month-picker-wrap input[type="month"]:focus,
+.month-picker-wrap input[type="month"]:focus-visible {
   background: transparent;
   box-shadow: none;
+  outline: none;
 }
 
 .month-picker-wrap input[type="month"]::-webkit-calendar-picker-indicator {
@@ -2601,7 +2624,7 @@ button:focus-visible {
   }
 
   body {
-    padding: 8px 10px calc(84px + env(safe-area-inset-bottom));
+    padding: 8px 10px calc(96px + env(safe-area-inset-bottom));
     overflow-x: hidden;
   }
 
@@ -2609,7 +2632,7 @@ button:focus-visible {
   body[data-mobile-tab="insights"],
   body[data-mobile-tab="more"],
   body[data-mobile-tab="transactions"] {
-    padding-bottom: calc(84px + env(safe-area-inset-bottom));
+    padding-bottom: calc(96px + env(safe-area-inset-bottom));
   }
 
   /* Generous scroll clearance while mobile virtual keyboard is active */
@@ -3652,5 +3675,43 @@ button:focus-visible {
     padding: 3px 7px;
     font-size: 0.71rem;
     gap: 4px;
+  }
+}
+
+
+/* ----------------------------------------------------------------------------
+   15. v12.2 POLISH — SINGLE-TAP KEYPAD BUTTONS & COMPACT MOBILE WALLET
+   ---------------------------------------------------------------------------- */
+.modal-footer .btn,
+.sms-input-actions .btn,
+.quick-log-confirm-row .btn,
+.shortcut-editor-actions .btn,
+.submit-expense-btn,
+.save-shortcut-btn,
+.btn-sheet-chip {
+  touch-action: manipulation;
+}
+
+@media (max-width: 640px) {
+  .wallet-module {
+    padding: 9px 11px;
+    gap: 6px;
+  }
+
+  .wallet-module .module-header {
+    margin-bottom: 0;
+  }
+
+  .wallet-hero-amount {
+    font-size: 1.46rem;
+    line-height: 1.08;
+  }
+
+  .wallet-mini-strip {
+    gap: 6px;
+  }
+
+  .wallet-mini-cell {
+    padding: 5px 7px;
   }
 }

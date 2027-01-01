@@ -1,12 +1,12 @@
 /**
- * TrackYourRupee Service Worker (tyr-v12)
+ * TrackYourRupee Service Worker (tyr-v12.2)
  * - Core app shell (HTML/CSS/JS/Manifest): Network-first with offline cache fallback.
  * - Icons (./icons/*): Cache-first with background refresh.
  * - Audio (.mp3) & HTTP Range (206) requests: Never intercepted so native playback works reliably.
- * - Web Share Target (POST /share-target): Validates MIME/size, stores payload in IndexedDB,
- *   and responds with a 303 redirect to /?shared=1.
+ * - Web Share Target (POST /share-target): Validates same-origin, JPEG/PNG/WebP magic bytes &
+ *   MIME/size (<= 10 MB), stores transient payload privately in IndexedDB, and redirects 303 to /?shared=1.
  */
-const CACHE_NAME = 'tyr-v12';
+const CACHE_NAME = 'tyr-v12.2';
 const SHARE_DB_NAME = 'tyr-share-target-db';
 const SHARE_STORE_NAME = 'pending';
 const SHARE_RECORD_KEY = 'latest';
@@ -16,8 +16,8 @@ const MAX_SHARE_TEXT_LEN = 2000;
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=12',
-  './app.js?v=12',
+  './style.css?v=12.2',
+  './app.js?v=12.2',
   './manifest.json'
 ];
 
@@ -50,12 +50,42 @@ function isCacheableFullResponse(response) {
   return Boolean(response && response.status === 200 && response.type === 'basic');
 }
 
-function isAllowedImageMime(mimeType) {
-  if (typeof mimeType !== 'string') return false;
-  const norm = mimeType.trim().toLowerCase();
-  if (!norm.startsWith('image/')) return false;
-  if (norm.includes('svg')) return false;
-  return true;
+function detectRasterImageMime(arrayBuffer, declaredMime, fileName) {
+  const bytes = new Uint8Array(arrayBuffer.slice(0, 12));
+  // JPEG magic: FF D8 FF
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  // PNG magic: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47 &&
+    bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  // WebP magic: RIFF....WEBP
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  // Fallback for other raster image/* (strictly excluding SVG)
+  const norm = typeof declaredMime === 'string' ? declaredMime.trim().toLowerCase() : '';
+  if (norm === 'image/jpg') return 'image/jpeg';
+  if (norm.startsWith('image/') && !norm.includes('svg')) {
+    return norm;
+  }
+  // Android PhonePe fallback when MIME is omitted/octet-stream but extension is image
+  const lowerName = typeof fileName === 'string' ? fileName.toLowerCase() : '';
+  if (!norm || norm === 'application/octet-stream') {
+    if (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg')) return 'image/jpeg';
+    if (lowerName.endsWith('.png')) return 'image/png';
+    if (lowerName.endsWith('.webp')) return 'image/webp';
+  }
+  return '';
 }
 
 function sanitizeShareField(val) {
@@ -122,23 +152,30 @@ async function handleShareTarget(request) {
     payload.text = sanitizeShareField(formData.get('text'));
     payload.url = sanitizeShareField(formData.get('url'));
 
-    const allFiles = typeof formData.getAll === 'function' ? formData.getAll('receipt') : [formData.get('receipt')];
-    const candidate = allFiles.find((item) => item && typeof item === 'object' && typeof item.arrayBuffer === 'function') || null;
-    if (candidate && typeof candidate === 'object' && typeof candidate.arrayBuffer === 'function') {
+    const allFiles =
+      typeof formData.getAll === 'function' ? formData.getAll('receipt') : [formData.get('receipt')];
+    const candidate =
+      allFiles.find((item) => item && typeof item === 'object' && typeof item.arrayBuffer === 'function') ||
+      null;
+
+    if (candidate) {
       const size = Number(candidate.size) || 0;
-      const mime = typeof candidate.type === 'string' ? candidate.type.trim().toLowerCase() : '';
-      const name = typeof candidate.name === 'string' ? candidate.name.slice(0, 120) : 'receipt';
+      const declaredMime = typeof candidate.type === 'string' ? candidate.type.trim().toLowerCase() : '';
+      const name = typeof candidate.name === 'string' ? candidate.name.slice(0, 120) : 'receipt.jpg';
 
       if (size > MAX_SHARE_FILE_BYTES) {
         payload.fileRejectedReason = 'size';
-      } else if (size > 0 && !isAllowedImageMime(mime)) {
-        payload.fileRejectedReason = 'type';
       } else if (size > 0) {
         const buf = await candidate.arrayBuffer();
-        payload.fileBlob = new Blob([buf], { type: mime });
-        payload.fileName = name;
-        payload.fileType = mime;
-        payload.fileSize = size;
+        const verifiedMime = detectRasterImageMime(buf, declaredMime, name);
+        if (!verifiedMime) {
+          payload.fileRejectedReason = 'type';
+        } else {
+          payload.fileBlob = new Blob([buf], { type: verifiedMime });
+          payload.fileName = name;
+          payload.fileType = verifiedMime;
+          payload.fileSize = size;
+        }
       }
     }
 

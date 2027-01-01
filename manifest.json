@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#2E1A05",
-  "theme_color": "#2E1A05",
+  "background_color": "#0B0C0E",
+  "theme_color": "#0B0C0E",
   "icons": [
     {
       "src": "./icons/icon-192.png",
@@ -42,10 +42,8 @@
           "name": "receipt",
           "accept": [
             "image/*",
-            ".png",
-            ".jpg",
-            ".jpeg",
-            ".webp"
+            "image/jpeg",
+            "image/png"
           ]
         }
       ]

@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * TRACKYOURRUPEE v12 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
+ * TRACKYOURRUPEE v12.2 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
  * ============================================================================
  * - Zero raw innerHTML on user data (safe DOM builder + SVG namespace helper)
  * - Zero runtime .style assignments (100% CSP style-src 'self' compliant)
@@ -21,7 +21,7 @@
 const APP_META = Object.freeze({
   created: '2026-11-07',
   updated: '2027-01-01',
-  version: 'tyr-v12'
+  version: 'tyr-v12.2'
 });
 
 const AppConfig = Object.freeze({
@@ -208,6 +208,36 @@ function onEl(el, eventName, handler, options) {
   if (el && typeof el.addEventListener === 'function') {
     el.addEventListener(eventName, handler, options);
   }
+}
+
+/* Single-tap keypad-safe action binder (pointerdown + 350ms per-action lock) */
+const _singleTapActionLocks = new Map();
+
+function bindSingleTapAction(el, actionKey, handler, lockMs = 350) {
+  if (!el || typeof el.addEventListener !== 'function' || typeof handler !== 'function') return;
+  const run = (e) => {
+    if (el.disabled) return;
+    if (e && e.type === 'pointerdown') {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (e.cancelable) e.preventDefault();
+    }
+    const now = Date.now();
+    const last = _singleTapActionLocks.get(actionKey) || 0;
+    if (now - last < lockMs) return;
+    _singleTapActionLocks.set(actionKey, now);
+    const active = document.activeElement;
+    if (
+      active &&
+      active !== el &&
+      (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA') &&
+      typeof active.blur === 'function'
+    ) {
+      active.blur();
+    }
+    handler(e);
+  };
+  el.addEventListener('pointerdown', run, { passive: false });
+  el.addEventListener('click', run);
 }
 
 /* ============================================================================
@@ -2311,15 +2341,15 @@ function closeEditTransactionModal() {
   closeModal(editTxModal);
 }
 
-onEl(closeEditTxBtn, 'click', closeEditTransactionModal);
-onEl(cancelEditTxBtn, 'click', closeEditTransactionModal);
+bindSingleTapAction(closeEditTxBtn, 'editTx:close', closeEditTransactionModal);
+bindSingleTapAction(cancelEditTxBtn, 'editTx:cancel', closeEditTransactionModal);
 
 onEl(editTxForm, 'submit', (e) => {
   e.preventDefault();
   if (saveEditTxBtn) saveEditTxBtn.click();
 });
 
-onEl(saveEditTxBtn, 'click', async () => {
+bindSingleTapAction(saveEditTxBtn, 'editTx:save', async () => {
   if (!editingTransactionId || !canPerformMutation()) return;
   const amt = parseStrictAmount(editTxAmount ? editTxAmount.value : '');
   if (amt === null) {
@@ -2513,10 +2543,10 @@ onEl(hubExportCsvBtn, 'click', () => {
 
 onEl(openCategoryCapsBtn, 'click', openCategoryCapsModal);
 onEl(openCategoryCapsFooterBtn, 'click', openCategoryCapsModal);
-onEl(closeCategoryCapsBtn, 'click', () => closeModal(categoryCapsModal));
-onEl(cancelCategoryCapsBtn, 'click', () => closeModal(categoryCapsModal));
+bindSingleTapAction(closeCategoryCapsBtn, 'caps:close', () => closeModal(categoryCapsModal));
+bindSingleTapAction(cancelCategoryCapsBtn, 'caps:cancel', () => closeModal(categoryCapsModal));
 
-onEl(saveCategoryCapsBtn, 'click', async () => {
+bindSingleTapAction(saveCategoryCapsBtn, 'caps:save', async () => {
   if (!canPerformMutation() || !categoryCapsFormList) return;
   const nextCaps = {};
   const inputs = Array.from(categoryCapsFormList.querySelectorAll('input[data-cap-cat]'));
@@ -2648,7 +2678,7 @@ onEl(rollbackRestoreBtn, 'click', async () => {
    ============================================================================ */
 function applyTheme(theme, persist = true) {
   const isDark = theme === 'dark';
-  const statusBg = isDark ? '#1F1103' : '#2E1A05';
+  const statusBg = isDark ? '#0B0C0E' : '#FFF7E8';
   if (isDark) {
     document.documentElement.setAttribute('data-theme', 'dark');
     if (themeToggleBtn) themeToggleBtn.textContent = 'Light Mode';
@@ -2983,7 +3013,7 @@ async function finalizePendingExpense(recurringCountAdded = 0) {
   }
 }
 
-onEl(savePromptBudgetBtn, 'click', async () => {
+bindSingleTapAction(savePromptBudgetBtn, 'budgetPrompt:save', async () => {
   if (!canPerformMutation()) return;
   const val = parseStrictAmount(promptBudgetAmount ? promptBudgetAmount.value : '');
   if (val === null) {
@@ -3021,7 +3051,7 @@ onEl(savePromptBudgetBtn, 'click', async () => {
   await finalizePendingExpense(billsAdded);
 });
 
-onEl(applyRecurringOnlyBtn, 'click', async () => {
+bindSingleTapAction(applyRecurringOnlyBtn, 'budgetPrompt:recOnly', async () => {
   if (!canPerformMutation()) return;
   const targetMonth = pendingExpenseEntry ? pendingExpenseEntry.date.slice(0, 7) : promptTargetMonth;
   const billsAdded = applyCheckedRecurringBills(targetMonth);
@@ -3043,12 +3073,12 @@ onEl(applyRecurringOnlyBtn, 'click', async () => {
   await finalizePendingExpense(billsAdded);
 });
 
-onEl(notNowBudgetBtn, 'click', () => {
+bindSingleTapAction(notNowBudgetBtn, 'budgetPrompt:notNow', () => {
   if (reminderDateBox) reminderDateBox.classList.remove('hidden');
   if (budgetReminderDate) budgetReminderDate.focus();
 });
 
-onEl(confirmReminderBtn, 'click', async () => {
+bindSingleTapAction(confirmReminderBtn, 'budgetPrompt:remind', async () => {
   if (!canPerformMutation()) return;
   const chosenDate = budgetReminderDate ? budgetReminderDate.value : '';
   if (!isValidIsoDate(chosenDate)) {
@@ -3466,11 +3496,11 @@ onEl(scheduleReminderDrawerBtn, 'click', () => {
   );
 });
 
-onEl(cancelBudgetBtn, 'click', () => {
+bindSingleTapAction(cancelBudgetBtn, 'budgetDrawer:cancel', () => {
   if (budgetDrawer) budgetDrawer.classList.add('hidden');
 });
 
-onEl(addFundsBtn, 'click', async () => {
+bindSingleTapAction(addFundsBtn, 'budgetDrawer:add', async () => {
   if (!canPerformMutation()) return;
   const val = parseStrictAmount(budgetInput ? budgetInput.value : '');
   if (val === null) {
@@ -3494,7 +3524,7 @@ onEl(addFundsBtn, 'click', async () => {
   await StorageService.saveData(appData);
 });
 
-onEl(replaceBudgetBtn, 'click', async () => {
+bindSingleTapAction(replaceBudgetBtn, 'budgetDrawer:replace', async () => {
   if (!canPerformMutation()) return;
   const val = parseStrictAmount(budgetInput ? budgetInput.value : '');
   if (val === null) {
@@ -3522,6 +3552,16 @@ onEl(resetBudgetBtn, 'click', async () => {
   if (budgetDrawer) budgetDrawer.classList.add('hidden');
   renderAll();
   await StorageService.saveData(appData);
+});
+
+const submitExpenseBtnEl = expenseForm ? expenseForm.querySelector('.submit-expense-btn') : null;
+bindSingleTapAction(submitExpenseBtnEl, 'form:submitExpense', () => {
+  if (!expenseForm) return;
+  if (typeof expenseForm.requestSubmit === 'function') {
+    expenseForm.requestSubmit();
+  } else {
+    expenseForm.dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
+  }
 });
 
 onEl(expenseForm, 'submit', async (e) => {
@@ -4473,7 +4513,7 @@ onEl(confirmQuickLogBtn, 'pointerdown', handleQuickLogConfirmAction, { passive: 
 onEl(confirmQuickLogBtn, 'touchstart', handleQuickLogConfirmAction, { passive: false });
 onEl(confirmQuickLogBtn, 'click', handleQuickLogConfirmAction);
 
-onEl(cancelQuickLogBtn, 'click', () => {
+bindSingleTapAction(cancelQuickLogBtn, 'shortcut:cancelQuick', () => {
   pendingQuickLogShortcut = null;
   if (quickLogConfirmBox) quickLogConfirmBox.classList.add('hidden');
 });
@@ -4484,7 +4524,7 @@ onEl(quickLogAmountInput, 'keydown', (e) => {
   }
 });
 
-onEl(saveAsShortcutBtn, 'click', async () => {
+bindSingleTapAction(saveAsShortcutBtn, 'form:saveShortcut', async () => {
   if (!canPerformMutation()) return;
   const amount = parseStrictAmount(amountInput ? amountInput.value : '');
   if (amount === null) {
@@ -4511,12 +4551,12 @@ onEl(saveAsShortcutBtn, 'click', async () => {
   showAppToast(`Saved shortcut: ${formatINR(amount)}`);
 });
 
-onEl(cancelShortcutEditBtn, 'click', () => {
+bindSingleTapAction(cancelShortcutEditBtn, 'shortcut:cancelEdit', () => {
   editingShortcutId = null;
   if (shortcutEditorBox) shortcutEditorBox.classList.add('hidden');
 });
 
-onEl(saveShortcutEditBtn, 'click', async () => {
+bindSingleTapAction(saveShortcutEditBtn, 'shortcut:saveEdit', async () => {
   if (!canPerformMutation()) return;
   const val = parseStrictAmount(scAmount ? scAmount.value : '');
   if (val === null) {
@@ -4776,12 +4816,12 @@ async function addSingleRecurringBillNow(bill) {
 onEl(addNewRecurringBtn, 'click', startCreateRecurring);
 onEl(closeRecurringBtn, 'click', () => closeRecurringModal(false));
 onEl(closeRecurringFooterBtn, 'click', () => closeRecurringModal(false));
-onEl(cancelRecurringEditBtn, 'click', () => {
+bindSingleTapAction(cancelRecurringEditBtn, 'recurring:cancelEdit', () => {
   editingRecurringId = null;
   if (recurringEditorBox) recurringEditorBox.classList.add('hidden');
 });
 
-onEl(saveRecurringEditBtn, 'click', async () => {
+bindSingleTapAction(saveRecurringEditBtn, 'recurring:saveEdit', async () => {
   if (!canPerformMutation()) return;
   const val = parseStrictAmount(recAmount ? recAmount.value : '');
   if (val === null) {
@@ -4827,7 +4867,7 @@ onEl(saveRecurringEditBtn, 'click', async () => {
   renderMoreList();
 });
 
-onEl(applyRecurringNowBtn, 'click', async () => {
+bindSingleTapAction(applyRecurringNowBtn, 'recurring:applyNow', async () => {
   if (!applyRecurringNowBtn || applyRecurringNowBtn.disabled || !canPerformMutation()) return;
   const bills = appData.recurring || [];
   if (bills.length === 0) {
@@ -6079,8 +6119,8 @@ function runSmsParseAndPopulate(rawText) {
 }
 
 onEl(openSmsParserBtn, 'click', openSmsParserModal);
-onEl(closeSmsParserBtn, 'click', closeSmsParserModal);
-onEl(cancelSmsParserBtn, 'click', closeSmsParserModal);
+bindSingleTapAction(closeSmsParserBtn, 'sms:close', closeSmsParserModal);
+bindSingleTapAction(cancelSmsParserBtn, 'sms:cancel', closeSmsParserModal);
 
 onEl(smsPasteClipboardBtn, 'click', async () => {
   try {
@@ -6106,11 +6146,11 @@ onEl(smsPasteClipboardBtn, 'click', async () => {
   }
 });
 
-onEl(smsParseBtn, 'click', () => {
+bindSingleTapAction(smsParseBtn, 'sms:parse', () => {
   runSmsParseAndPopulate(smsRawInput ? smsRawInput.value : '');
 });
 
-onEl(smsClearBtn, 'click', () => {
+bindSingleTapAction(smsClearBtn, 'sms:clear', () => {
   resetSmsParserUI();
   if (smsRawInput) smsRawInput.focus();
 });
@@ -6128,7 +6168,7 @@ onEl(smsParsedForm, 'submit', (e) => {
   if (saveSmsParsedBtn) saveSmsParsedBtn.click();
 });
 
-onEl(saveSmsParsedBtn, 'click', async () => {
+bindSingleTapAction(saveSmsParsedBtn, 'sms:save', async () => {
   const ok = await commitParsedExpenseEntry({
     amount: smsParsedAmount ? smsParsedAmount.value : '',
     category: smsParsedCategory ? smsParsedCategory.value : 'Other',
@@ -6466,8 +6506,8 @@ async function checkAndHandleSharedTarget() {
   await openSharedReceiptModalWithPayload(payload);
 }
 
-onEl(closeSharedReceiptBtn, 'click', closeSharedReceiptModal);
-onEl(cancelSharedReceiptBtn, 'click', closeSharedReceiptModal);
+bindSingleTapAction(closeSharedReceiptBtn, 'receipt:close', closeSharedReceiptModal);
+bindSingleTapAction(cancelSharedReceiptBtn, 'receipt:cancel', closeSharedReceiptModal);
 
 onEl(sharedReceiptQuickAmounts, 'click', (e) => {
   const btn = e.target.closest('[data-receipt-amt]');
@@ -6483,7 +6523,7 @@ onEl(sharedReceiptForm, 'submit', (e) => {
   if (saveSharedReceiptBtn) saveSharedReceiptBtn.click();
 });
 
-onEl(saveSharedReceiptBtn, 'click', async () => {
+bindSingleTapAction(saveSharedReceiptBtn, 'receipt:save', async () => {
   const cleanName = sanitizeText(
     redactSensitiveReceiptText(sharedReceiptName ? sharedReceiptName.value : ''),
     60
