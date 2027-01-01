@@ -7,7 +7,7 @@
   <meta name="theme-color" id="metaThemeDark" media="(prefers-color-scheme: dark)" content="#0B0C0E" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://cloud.umami.is; style-src 'self' https://fonts.googleapis.com 'sha256-88QphsXJQuXK9xXR175ZSMzpaq6SwzJ9u3QQ+G2wig='; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; media-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://accounts.google.com https://www.googleapis.com https://cloud.umami.is; frame-src https://accounts.google.com; form-action 'self'; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com 'sha256-88QphsXJQuXK9xXR175ZSMzpaq6SwzJ9u3QQ+G2wig='; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src https://accounts.google.com; form-action 'self'; object-src 'none'; base-uri 'self';" />
   <title>TrackYourRupee &bull; Daily Spend Log</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=12" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -57,6 +57,7 @@
           <li id="systemHealthPanel">
             <strong>5. App Status &amp; Diagnostics</strong>
             <p class="muted-text" id="diagnosticReadout">Checking storage and offline status...</p>
+            <p class="muted-text app-meta-line" id="aboutAppMeta"></p>
           </li>
         </ul>
       </div>
@@ -544,6 +545,147 @@
     </div>
   </div>
 
+  <!-- Shared Receipt Review Modal (Feature 1: PhonePe 4-Field Allowlist Intake) -->
+  <div class="modal-backdrop hidden" id="sharedReceiptModal" role="dialog" aria-modal="true" aria-labelledby="sharedReceiptTitle">
+    <div class="modal-card receipt-review-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
+      <div class="modal-header shortcuts-modal-header">
+        <div class="brand">
+          <span class="modal-icon-badge" aria-hidden="true">
+            <svg class="ui-svg" viewBox="0 0 24 24"><path d="M4 2v20l3-2 3 2 3-2 3 2 3-2 1 1V2H4z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
+          </span>
+          <div>
+            <h2 id="sharedReceiptTitle">Shared Receipt Review</h2>
+            <p class="subtitle">Only Name, Price, Time &amp; Mode are kept</p>
+          </div>
+        </div>
+        <button type="button" class="icon-close-btn" id="closeSharedReceiptBtn" aria-label="Close shared receipt review">
+          <svg class="ui-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="parse-notice hidden" id="sharedReceiptNotice" role="status" aria-live="polite"></div>
+
+        <div class="receipt-preview-wrap hidden" id="sharedReceiptPreviewWrap">
+          <img id="sharedReceiptPreviewImg" class="receipt-preview-img" alt="Temporary receipt preview" />
+          <div class="receipt-file-meta muted-text" id="sharedReceiptFileMeta"></div>
+          <div class="receipt-quick-amounts" id="sharedReceiptQuickAmounts" role="group" aria-label="Quick price fills">
+            <button type="button" class="bump-chip" data-receipt-amt="20">₹20</button>
+            <button type="button" class="bump-chip" data-receipt-amt="50">₹50</button>
+            <button type="button" class="bump-chip" data-receipt-amt="100">₹100</button>
+            <button type="button" class="bump-chip" data-receipt-amt="200">₹200</button>
+            <button type="button" class="bump-chip" data-receipt-amt="500">₹500</button>
+          </div>
+        </div>
+
+        <form id="sharedReceiptForm" class="modular-form receipt-four-form" autocomplete="off">
+          <div class="form-group">
+            <label for="sharedReceiptName">Name</label>
+            <input type="text" id="sharedReceiptName" maxlength="60" placeholder="e.g. Merchant or payee" enterkeyhint="next" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="sharedReceiptPrice">Price (₹)</label>
+              <input type="number" id="sharedReceiptPrice" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="next" placeholder="0" required />
+            </div>
+            <div class="form-group">
+              <label for="sharedReceiptTime">Time</label>
+              <input type="time" id="sharedReceiptTime" step="60" aria-label="Transaction time" required />
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="sharedReceiptMode">Mode</label>
+            <select id="sharedReceiptMode" required>
+              <option value="Bank Account">UPI &bull; Bank</option>
+              <option value="UPI Lite">UPI &bull; Lite</option>
+              <option value="Cash">Cash</option>
+            </select>
+          </div>
+        </form>
+      </div>
+      <div class="modal-footer modal-footer-row">
+        <button type="button" class="btn btn-primary flex-1" id="saveSharedReceiptBtn">Add Expense</button>
+        <button type="button" class="btn btn-secondary" id="cancelSharedReceiptBtn">Discard</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- SMS / UPI Copy-Paste Parser Modal (Feature 2) -->
+  <div class="modal-backdrop hidden" id="smsParserModal" role="dialog" aria-modal="true" aria-labelledby="smsParserTitle">
+    <div class="modal-card">
+      <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
+      <div class="modal-header shortcuts-modal-header">
+        <div class="brand">
+          <span class="modal-icon-badge" aria-hidden="true">
+            <svg class="ui-svg" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><line x1="9" y1="12" x2="15" y2="12"/><line x1="9" y1="16" x2="13" y2="16"/></svg>
+          </span>
+          <div>
+            <h2 id="smsParserTitle">Paste SMS / UPI Alert</h2>
+            <p class="subtitle">Zero-network parser for Indian bank &amp; UPI alerts</p>
+          </div>
+        </div>
+        <button type="button" class="icon-close-btn" id="closeSmsParserBtn" aria-label="Close SMS parser dialog">
+          <svg class="ui-svg-sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div class="sms-paste-controls">
+          <button type="button" class="btn btn-outline-accent full-width btn-icon-label" id="smsPasteClipboardBtn">
+            <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+            <span>Read from Clipboard</span>
+          </button>
+          <div class="form-group mt-8">
+            <label for="smsRawInput">SMS or UPI Notification Text</label>
+            <textarea id="smsRawInput" class="sms-textarea" rows="4" maxlength="2000" placeholder="Paste bank/UPI SMS here (e.g. Paid Rs.180.00 to Swiggy via UPI)..."></textarea>
+          </div>
+          <div class="sms-input-actions">
+            <button type="button" class="btn btn-secondary btn-sm flex-1" id="smsParseBtn">Parse Message</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="smsClearBtn">Clear</button>
+          </div>
+        </div>
+
+        <div class="parse-notice hidden" id="smsParseNotice" role="status" aria-live="polite"></div>
+
+        <div class="sms-parsed-review hidden" id="smsParsedReviewBox">
+          <form id="smsParsedForm" class="modular-form" autocomplete="off">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="smsParsedAmount">Amount (₹)</label>
+                <input type="number" id="smsParsedAmount" min="0.01" max="100000000" step="0.01" inputmode="decimal" enterkeyhint="next" required />
+              </div>
+              <div class="form-group">
+                <label for="smsParsedCategory">Category</label>
+                <select id="smsParsedCategory" required></select>
+              </div>
+            </div>
+            <div class="form-row">
+              <div class="form-group">
+                <label for="smsParsedMode">Payment Mode</label>
+                <select id="smsParsedMode" required>
+                  <option value="Bank Account">UPI &bull; Bank</option>
+                  <option value="UPI Lite">UPI &bull; Lite</option>
+                  <option value="Cash">Cash</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="smsParsedDate">Date</label>
+                <input type="date" id="smsParsedDate" min="2000-01-01" max="2099-12-31" required />
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="smsParsedNote">Merchant / Payee Note</label>
+              <input type="text" id="smsParsedNote" maxlength="60" placeholder="Merchant or note" enterkeyhint="done" />
+            </div>
+          </form>
+        </div>
+      </div>
+      <div class="modal-footer modal-footer-row">
+        <button type="button" class="btn btn-primary flex-1" id="saveSmsParsedBtn" disabled>Save Expense</button>
+        <button type="button" class="btn btn-secondary" id="cancelSmsParserBtn">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <div class="app-shell">
     <!-- Top Header -->
     <header class="topbar">
@@ -758,6 +900,10 @@
           <div class="card-header form-card-header">
             <h3>Add Expense</h3>
             <div class="module-header-right">
+              <button type="button" class="btn btn-quick-add btn-icon-label" id="openSmsParserBtn" aria-label="Paste SMS or UPI alert">
+                <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
+                <span>Paste SMS</span>
+              </button>
               <button type="button" class="btn btn-quick-add btn-icon-label" id="openRecurringQuickBtn" aria-label="Trigger Monthly Recurring Bills">
                 <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
                 <span>Bills</span>
@@ -915,7 +1061,13 @@
               <h3>Recent</h3>
               <p class="muted-text" id="recentCount">Latest entries</p>
             </div>
-            <button type="button" class="btn btn-secondary recent-see-all" id="recentSeeAllBtn">See all</button>
+            <div class="module-header-right recent-header-actions">
+              <button type="button" class="btn btn-sheet-chip btn-icon-label" id="homeExportSheetBtn" title="Export active month to CSV spreadsheet">
+                <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+                <span>Export to Sheet</span>
+              </button>
+              <button type="button" class="btn btn-secondary recent-see-all" id="recentSeeAllBtn">See all</button>
+            </div>
           </div>
           <div id="recentList" class="transaction-list"></div>
         </section>
@@ -969,7 +1121,10 @@
 
     <!-- Developer, Backup & Privacy Footer -->
     <footer class="app-footer" data-mtab="more">
-      <span>&copy; 2026 <strong>TrackYourRupee</strong> &bull; Developed by <strong>Muhammed Nihal Aalum</strong></span>
+      <div class="footer-brand-stack">
+        <span>&copy; 2026 <strong>TrackYourRupee</strong> &bull; Developed by <strong>Muhammed Nihal Aalum</strong></span>
+        <span class="app-meta-line" id="footerAppMeta"></span>
+      </div>
       <div class="footer-links">
         <button type="button" class="footer-link-btn" id="openCategoryCapsFooterBtn">Category Caps</button>
         <button type="button" class="footer-link-btn" id="exportJsonBackupBtn" title="Download full JSON snapshot">Backup JSON</button>
@@ -1008,6 +1163,6 @@
     <button type="button" class="toast-undo-btn hidden" id="mobileToastUndoBtn">Undo</button>
   </div>
 
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

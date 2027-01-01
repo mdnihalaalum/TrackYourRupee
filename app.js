@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * TRACKYOURRUPEE v11 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
+ * TRACKYOURRUPEE v12 — HARDENED CLIENT ENGINE & DAILY SPEND LOG
  * ============================================================================
  * - Zero raw innerHTML on user data (safe DOM builder + SVG namespace helper)
  * - Zero runtime .style assignments (100% CSP style-src 'self' compliant)
@@ -18,6 +18,12 @@
 /* ============================================================================
    1. CONFIGURATION & DECLARATIVE DOMAIN CONSTANTS
    ============================================================================ */
+const APP_META = Object.freeze({
+  created: '2026-11-07',
+  updated: '2027-01-01',
+  version: 'tyr-v12'
+});
+
 const AppConfig = Object.freeze({
   SCHEMA_VERSION: 4,
   DRIVE_SCOPE: 'https://www.googleapis.com/auth/drive.file',
@@ -1698,7 +1704,14 @@ onEl(toastUndoBtn, 'click', async () => {
 function populateCategorySelects() {
   const scCategory = document.getElementById('scCategory');
   const recCategory = document.getElementById('recCategory');
-  const formSelects = [categoryInput, editTxCategory, scCategory, recCategory].filter(Boolean);
+  const smsParsedCatSel = document.getElementById('smsParsedCategory');
+  const formSelects = [
+    categoryInput,
+    editTxCategory,
+    scCategory,
+    recCategory,
+    smsParsedCatSel
+  ].filter(Boolean);
 
   formSelects.forEach((sel) => {
     clearEl(sel);
@@ -3087,6 +3100,8 @@ let lastFocusedBeforeModal = null;
 
 function getVisibleModal() {
   const modals = [
+    typeof sharedReceiptModal !== 'undefined' ? sharedReceiptModal : null,
+    typeof smsParserModal !== 'undefined' ? smsParserModal : null,
     editTxModal,
     categoryCapsModal,
     planCapsHubModal,
@@ -3160,7 +3175,9 @@ document.addEventListener('keydown', (e) => {
 
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (activeModal === shortcutsModal) closeShortcutsModal(false);
+    if (typeof sharedReceiptModal !== 'undefined' && activeModal === sharedReceiptModal) closeSharedReceiptModal();
+    else if (typeof smsParserModal !== 'undefined' && activeModal === smsParserModal) closeSmsParserModal();
+    else if (activeModal === shortcutsModal) closeShortcutsModal(false);
     else if (activeModal === recurringModal) closeRecurringModal(false);
     else if (activeModal === backupHubModal) closeBackupHubModal(false);
     else if (activeModal === editTxModal) closeEditTransactionModal();
@@ -3720,9 +3737,22 @@ function handleTransactionListClick(e) {
 onEl(transactionList, 'click', handleTransactionListClick);
 onEl(recentList, 'click', handleTransactionListClick);
 
+function formatMetaDateReadable(iso) {
+  if (!isValidIsoDate(iso)) return iso || '';
+  const [y, m, d] = iso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function getCsvMetaCommentLine() {
+  const createdStr = formatMetaDateReadable(APP_META.created);
+  const updatedStr = formatMetaDateReadable(APP_META.updated);
+  return `# TrackYourRupee | Created: ${createdStr} | Updated: ${updatedStr} | Cache: ${APP_META.version}`;
+}
+
 function sanitizeCsvCell(value) {
-  let str = String(value ?? '');
-  if (/^[\s=+\-@]/.test(str)) {
+  let str = String(value ?? '').replace(/[\r\n]+/g, ' ');
+  if (/^[\t\r=+\-@]/.test(str) || /^\s+[=+\-@]/.test(str)) {
     str = `'${str}`;
   }
   return `"${str.replace(/"/g, '""')}"`;
@@ -3731,46 +3761,45 @@ function sanitizeCsvCell(value) {
 function downloadExpensesCsv(expensesSubset, fileLabel) {
   if (!expensesSubset || expensesSubset.length === 0) {
     showAppToast('No expenses available to export');
-    return;
+    return false;
   }
+  const metaHeader = getCsvMetaCommentLine();
   const headers = [
     'Date',
     'Time',
+    'Amount',
     'Category',
     'Payment Mode',
-    'Amount (INR)',
     'Note',
     'Lent Amount',
+    'Lent To',
     'Lent Status'
   ];
   const rows = expensesSubset.map((e) => {
     const isLentTx = Boolean(e.isLent);
-    const lentAmtVal = isLentTx ? roundMoney(fromPaise(getTxLentPaise(e))) : '';
+    const lentAmtVal = isLentTx ? String(roundMoney(fromPaise(getTxLentPaise(e)))) : '';
     const lentToName = isLentTx ? sanitizeText(e.lentTo || '', 40) : '';
-    const lentStatusVal = !isLentTx
-      ? ''
-      : e.settled
-        ? lentToName
-          ? `Settled (${lentToName})`
-          : 'Settled'
-        : lentToName
-          ? `Pending (${lentToName})`
-          : 'Pending';
+    const lentStatusVal = !isLentTx ? '' : e.settled ? 'Settled' : 'Pending';
     return [
-      e.date,
+      sanitizeCsvCell(e.date || ''),
       sanitizeCsvCell(normalizeTime12Hour(e.time)),
-      sanitizeCsvCell(e.category),
-      sanitizeCsvCell(e.mode),
-      roundMoney(e.amount),
+      sanitizeCsvCell(String(roundMoney(e.amount))),
+      sanitizeCsvCell(e.category || ''),
+      sanitizeCsvCell(e.mode || ''),
       sanitizeCsvCell(e.note || ''),
-      lentAmtVal,
+      sanitizeCsvCell(lentAmtVal),
+      sanitizeCsvCell(lentToName),
       sanitizeCsvCell(lentStatusVal)
     ];
   });
 
-  const csvString = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
+  const fileName = `TrackYourRupee_${fileLabel}.csv`;
+  const csvString =
+    '\uFEFF' + [metaHeader, headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
   const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
-  triggerBlobDownload(blob, `TrackYourRupee_${fileLabel}.csv`);
+  triggerBlobDownload(blob, fileName);
+  showAppToast(`Exported ${fileName}`);
+  return true;
 }
 
 onEl(exportCsvBtn, 'click', (e) => {
@@ -4970,6 +4999,12 @@ function applyTabUI(tab, scrollTop) {
 function closeAllModalsAndSheets(preserveUnseenWelcome = false) {
   const welcomeSeen = safeGetItem(StorageService.WELCOME_SEEN_KEY) === 'true';
 
+  if (typeof sharedReceiptModal !== 'undefined' && sharedReceiptModal && !sharedReceiptModal.classList.contains('hidden')) {
+    closeSharedReceiptModal();
+  }
+  if (typeof smsParserModal !== 'undefined' && smsParserModal && !smsParserModal.classList.contains('hidden')) {
+    closeSmsParserModal();
+  }
   if (backupHubModal && !backupHubModal.classList.contains('hidden')) {
     closeModal(backupHubModal);
   }
@@ -5031,7 +5066,9 @@ document.addEventListener('visibilitychange', () => {
   } else if (document.visibilityState === 'visible') {
     const elapsed = lastHiddenAt > 0 ? Date.now() - lastHiddenAt : 0;
     lastHiddenAt = 0;
-    if (elapsed > AppConfig.RESUME_HOME_THRESHOLD_MS) {
+    if (hasPendingSharedParam()) {
+      checkAndHandleSharedTarget();
+    } else if (elapsed > AppConfig.RESUME_HOME_THRESHOLD_MS) {
       resetToHomeScreen(true);
     }
   }
@@ -5039,6 +5076,11 @@ document.addEventListener('visibilitychange', () => {
 
 window.addEventListener('pageshow', (event) => {
   lastHiddenAt = 0;
+  if (hasPendingSharedParam()) {
+    applyTabUI('home', true);
+    checkAndHandleSharedTarget();
+    return;
+  }
   if (event && event.persisted) {
     resetToHomeScreen(true);
   } else {
@@ -5069,6 +5111,14 @@ function setTab(tab, scrollTop, fromPopState = false) {
 }
 
 window.addEventListener('popstate', (event) => {
+  if (typeof sharedReceiptModal !== 'undefined' && sharedReceiptModal && !sharedReceiptModal.classList.contains('hidden')) {
+    closeSharedReceiptModal();
+    return;
+  }
+  if (typeof smsParserModal !== 'undefined' && smsParserModal && !smsParserModal.classList.contains('hidden')) {
+    closeSmsParserModal();
+    return;
+  }
   if (backupHubModal && !backupHubModal.classList.contains('hidden')) {
     closeModal(backupHubModal);
     return;
@@ -5563,8 +5613,54 @@ const AppSelfTest = {
         throw new Error('Under-limit streak calculation failed');
       }
 
+      // T9: v12 SMS/UPI parser, CSV formula prefixes & APP_META
+      const smsTest = parseIndianSmsOrUpi(
+        'Rs.1,250.50 debited from A/c XX1234 on 05-12-26 to Swiggy via UPI Ref 987654321'
+      );
+      if (
+        smsTest.amount !== 1250.5 ||
+        smsTest.txType !== 'debit' ||
+        smsTest.mode !== 'Bank Account' ||
+        smsTest.date !== '2026-12-05' ||
+        !smsTest.merchant.toLowerCase().includes('swiggy')
+      ) {
+        throw new Error('SMS/UPI parser check failed');
+      }
+      const creditTest = parseIndianSmsOrUpi('INR 200 credited to your account from Amazon Refund');
+      if (creditTest.txType !== 'credit' || creditTest.amount !== 200) {
+        throw new Error('SMS credit detection failed');
+      }
+      if (!sanitizeCsvCell('\t=1+1').startsWith(`"'`) || !sanitizeCsvCell('@SUM(A1)').startsWith(`"'`)) {
+        throw new Error('Extended CSV formula guard failed');
+      }
+      if (!getCsvMetaCommentLine().includes(APP_META.version)) {
+        throw new Error('APP_META CSV header check failed');
+      }
+
+      // T10: PhonePe privacy scrubbing & 4-field allowlist check
+      const rawPhonePe =
+        'Paid Rs.245.50 to Chai Point merchant@ybl via PhonePe at 06:30 PM from A/c XX4321 UTR 412345678901 Ph 9876543210';
+      const scrubbedCheck = redactSensitiveReceiptText(rawPhonePe);
+      if (
+        scrubbedCheck.includes('@ybl') ||
+        scrubbedCheck.includes('XX4321') ||
+        scrubbedCheck.includes('412345678901') ||
+        scrubbedCheck.includes('9876543210')
+      ) {
+        throw new Error('Privacy redaction pass failed');
+      }
+      const allow4 = extractAllowlistedReceiptFields(rawPhonePe, true);
+      if (
+        allow4.price !== 245.5 ||
+        allow4.mode !== 'Bank Account' ||
+        allow4.time24 !== '18:30' ||
+        !allow4.name.toLowerCase().includes('chai point')
+      ) {
+        throw new Error('4-field receipt allowlist extraction failed');
+      }
+
       AnalyticsEngine.invalidate();
-      Diagnostics.selfTestStatus = 'Passed (12/12)';
+      Diagnostics.selfTestStatus = 'Passed (14/14)';
       return true;
     } catch (err) {
       AnalyticsEngine.invalidate();
@@ -5599,6 +5695,819 @@ function registerOfflineServiceWorker() {
       Diagnostics.swStatus = 'Registration paused';
     });
 }
+
+/* ============================================================================
+   22B. v12 FEATURES — APP METADATA, HOME EXPORT, SMS/UPI PARSER & SHARE TARGET
+   ============================================================================ */
+const SHARE_TARGET_DB = 'tyr-share-target-db';
+const SHARE_TARGET_STORE = 'pending';
+const SHARE_TARGET_KEY = 'latest';
+const MAX_SMS_INPUT_LEN = 2000;
+const MAX_RECEIPT_BYTES = 10 * 1024 * 1024; // 10 MB
+
+// Feature 4 DOM
+const footerAppMeta = document.getElementById('footerAppMeta');
+const aboutAppMeta = document.getElementById('aboutAppMeta');
+
+// Feature 3 DOM
+const homeExportSheetBtn = document.getElementById('homeExportSheetBtn');
+
+// Feature 2 DOM (SMS / UPI Parser Modal)
+const openSmsParserBtn = document.getElementById('openSmsParserBtn');
+const smsParserModal = document.getElementById('smsParserModal');
+const closeSmsParserBtn = document.getElementById('closeSmsParserBtn');
+const cancelSmsParserBtn = document.getElementById('cancelSmsParserBtn');
+const smsPasteClipboardBtn = document.getElementById('smsPasteClipboardBtn');
+const smsRawInput = document.getElementById('smsRawInput');
+const smsParseBtn = document.getElementById('smsParseBtn');
+const smsClearBtn = document.getElementById('smsClearBtn');
+const smsParseNotice = document.getElementById('smsParseNotice');
+const smsParsedReviewBox = document.getElementById('smsParsedReviewBox');
+const smsParsedForm = document.getElementById('smsParsedForm');
+const smsParsedAmount = document.getElementById('smsParsedAmount');
+const smsParsedCategory = document.getElementById('smsParsedCategory');
+const smsParsedMode = document.getElementById('smsParsedMode');
+const smsParsedDate = document.getElementById('smsParsedDate');
+const smsParsedNote = document.getElementById('smsParsedNote');
+const saveSmsParsedBtn = document.getElementById('saveSmsParsedBtn');
+
+// Feature 1 DOM (Shared Receipt Review Modal — 4-Field Allowlist: Name, Price, Time, Mode)
+const sharedReceiptModal = document.getElementById('sharedReceiptModal');
+const closeSharedReceiptBtn = document.getElementById('closeSharedReceiptBtn');
+const cancelSharedReceiptBtn = document.getElementById('cancelSharedReceiptBtn');
+const sharedReceiptNotice = document.getElementById('sharedReceiptNotice');
+const sharedReceiptPreviewWrap = document.getElementById('sharedReceiptPreviewWrap');
+const sharedReceiptPreviewImg = document.getElementById('sharedReceiptPreviewImg');
+const sharedReceiptFileMeta = document.getElementById('sharedReceiptFileMeta');
+const sharedReceiptQuickAmounts = document.getElementById('sharedReceiptQuickAmounts');
+const sharedReceiptForm = document.getElementById('sharedReceiptForm');
+const sharedReceiptName = document.getElementById('sharedReceiptName');
+const sharedReceiptPrice = document.getElementById('sharedReceiptPrice');
+const sharedReceiptTime = document.getElementById('sharedReceiptTime');
+const sharedReceiptMode = document.getElementById('sharedReceiptMode');
+const saveSharedReceiptBtn = document.getElementById('saveSharedReceiptBtn');
+
+let activeReceiptObjectUrl = null;
+let lastParsedSmsTime12 = '';
+
+/* --- Feature 4: Render Created & Last Updated Metadata via textContent --- */
+function renderAppMetadata() {
+  const createdStr = formatMetaDateReadable(APP_META.created);
+  const updatedStr = formatMetaDateReadable(APP_META.updated);
+  const metaText = `Created ${createdStr} · Updated ${updatedStr}`;
+  if (footerAppMeta) footerAppMeta.textContent = metaText;
+  if (aboutAppMeta) aboutAppMeta.textContent = `${metaText} · ${APP_META.version}`;
+}
+
+/* --- Feature 3: One-Tap Home "Export to Sheet" --- */
+onEl(homeExportSheetBtn, 'click', () => {
+  const monthExpenses = AnalyticsEngine.getMonthExpenses(activeMonth);
+  if (monthExpenses.length === 0) {
+    showAppToast(`No expenses recorded in ${formatMonthLabel(activeMonth)}`);
+    return;
+  }
+  downloadExpensesCsv(monthExpenses, activeMonth);
+});
+
+/* --- Helper: Set Notice Banner safely via textContent --- */
+function setParseNotice(el, message, tone = '') {
+  if (!el) return;
+  el.classList.remove('is-ok', 'is-warn', 'is-error');
+  if (!message) {
+    el.textContent = '';
+    el.classList.add('hidden');
+    return;
+  }
+  el.textContent = message;
+  if (tone) el.classList.add(tone);
+  el.classList.remove('hidden');
+}
+
+/* --- Helper: Shared Expense Save Routine (SMS & Share Target) --- */
+async function commitParsedExpenseEntry({ amount, category, mode, date, note, time12 }) {
+  if (!canPerformMutation()) return false;
+  const parsedAmt = parseStrictAmount(amount);
+  if (parsedAmt === null) {
+    showAppToast('Enter a valid amount between ₹0.01 and ₹10,00,00,000');
+    return false;
+  }
+  const safeDate = isValidIsoDate(date) ? date : getTodayISO();
+  const safeCat = VALID_CATEGORIES.has(category) ? category : 'Other';
+  const safeMode = VALID_MODES.has(mode) ? mode : 'Bank Account';
+  const safeNote = sanitizeText(note || '', 60);
+
+  const nowDt = new Date();
+  const normTime = normalizeTime12Hour(time12 || '') || formatTime12Hour(nowDt);
+  const ts =
+    safeDate === getTodayISO() && !time12
+      ? nowDt.getTime()
+      : buildEpochFromDateAndTime(safeDate, normTime, nowDt.getTime());
+
+  const entry = {
+    id: generateNumericId(),
+    amount: parsedAmt,
+    category: safeCat,
+    mode: safeMode,
+    date: safeDate,
+    time: normTime,
+    timestamp: ts,
+    note: safeNote,
+    updatedAt: nowDt.getTime()
+  };
+
+  const entryMonth = safeDate.slice(0, 7);
+  const hasMonthBudget = (Number(appData.budgets[entryMonth]) || 0) > 0;
+  const reminder = getSavedReminder();
+  const hasDeferredThisMonth = reminder && reminder.month === entryMonth;
+
+  if (!hasMonthBudget && !hasDeferredThisMonth) {
+    openBudgetPrompt(
+      entryMonth,
+      `No budget set for ${formatMonthLabel(entryMonth)} yet. Add your monthly budget before recording ${formatINR(parsedAmt)}?`,
+      entry
+    );
+    return true;
+  }
+
+  appData.expenses.unshift(entry);
+  if (entryMonth !== activeMonth) {
+    activeMonth = entryMonth;
+    if (activeMonthInput) activeMonthInput.value = activeMonth;
+  }
+
+  renderAll({ soundCue: 'deducted', targetYm: entryMonth });
+  await StorageService.saveData(appData);
+  showAppToast(`Added ${formatINR(entry.amount)} — Undo`, async () => {
+    await deleteExpenseById(entry.id, true);
+    showAppToast('Expense undone');
+  });
+  return true;
+}
+
+/* --- Feature 2: Zero-Network Indian Bank & UPI SMS Parser (ReDoS-Safe) --- */
+const MONTH_NAME_MAP = Object.freeze({
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6,
+  jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12
+});
+
+function inferCategoryFromMerchant(merchantText) {
+  const lower = String(merchantText || '').toLowerCase();
+  if (!lower) return 'Food';
+  if (/(swiggy|zomato|cafe|coffee|tea|chai|bakery|restaurant|hotel|mess|canteen|dominos|pizza|burger|blinkit|zepto|instamart|dmart|grocery|kirana|food)/.test(lower)) {
+    return 'Food';
+  }
+  if (/(uber|ola|rapido|metro|irctc|redbus|indigo|petrol|fuel|hpcl|bpcl|iocl|auto|cab|bus|train|ticket|fastag|parking)/.test(lower)) {
+    return 'Travel';
+  }
+  if (/(rent|hostel|pg|electricity|bescom|water|wifi|broadband|jiofiber|airtel|actcorp|maintenance)/.test(lower)) {
+    return 'Room/Hostel';
+  }
+  if (/(book|stationery|xerox|print|tuition|course|udemy|coursera|exam|college|university|library|notebook)/.test(lower)) {
+    return 'Study';
+  }
+  if (/(amazon|flipkart|myntra|ajio|nykaa|meesho|decathlon|zudio|mall|store|mart|shop|fashion)/.test(lower)) {
+    return 'Shopping';
+  }
+  return 'Other';
+}
+
+function parseDateFromSms(text) {
+  // YYYY-MM-DD
+  let m = text.match(/\b(20\d{2})[-/](\d{1,2})[-/](\d{1,2})\b/);
+  if (m) {
+    const iso = `${m[1]}-${String(Number(m[2])).padStart(2, '0')}-${String(Number(m[3])).padStart(2, '0')}`;
+    if (isValidIsoDate(iso)) return iso;
+  }
+  // DD-MM-YYYY or DD/MM/YY
+  m = text.match(/\b(\d{1,2})[-/](\d{1,2})[-/](\d{2,4})\b/);
+  if (m) {
+    const dd = Number(m[1]);
+    const mm = Number(m[2]);
+    let yy = Number(m[3]);
+    if (yy < 100) yy += 2000;
+    const iso = `${yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+    if (isValidIsoDate(iso)) return iso;
+  }
+  // DD-Mon-YY or DD Mon YYYY (e.g. 05-Dec-26, 05 Dec 2026)
+  m = text.match(/\b(\d{1,2})[-\s]([A-Za-z]{3,4})[-\s,](\d{2,4})\b/);
+  if (m) {
+    const mon = MONTH_NAME_MAP[m[2].toLowerCase()];
+    if (mon) {
+      const dd = Number(m[1]);
+      let yy = Number(m[3]);
+      if (yy < 100) yy += 2000;
+      const iso = `${yy}-${String(mon).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+      if (isValidIsoDate(iso)) return iso;
+    }
+  }
+  return getTodayISO();
+}
+
+function parseTimeFromSms(text) {
+  const m12 = text.match(/\b(0?[1-9]|1[0-2]):([0-5]\d)\s*(AM|PM)\b/i);
+  if (m12) {
+    return `${String(Number(m12[1])).padStart(2, '0')}:${m12[2]} ${m12[3].toUpperCase()}`;
+  }
+  const m24 = text.match(/\b([01]?\d|2[0-3]):([0-5]\d)(?::[0-5]\d)?\b/);
+  if (m24) {
+    return time24To12Hour(`${String(Number(m24[1])).padStart(2, '0')}:${m24[2]}`);
+  }
+  return '';
+}
+
+function cleanMerchantCandidate(raw) {
+  if (!raw) return '';
+  let s = String(raw)
+    .replace(AppConfig.CONTROL_BIDI_RE, ' ')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+  // Truncate at common banking trailing markers
+  s = s.split(/\b(?:on\s+\d|ref(?:\.|\s|no)|utr|txn|txnid|upi\s*ref|avl\s*bal|avbl\s*bal|bal\s*:|info|not\s+you|call\s+\d|if\s+not|via\s+upi|from\s+a\/c|using\s+upi)\b/i)[0];
+  // Strip trailing punctuation, VPA domain noise, or long digit ref codes
+  s = s.replace(/\b\d{6,}\b/g, ' ').replace(/^[:\-\s/]+|[:\-\s.,;/]+$/g, '').replace(/\s+/g, ' ').trim();
+  return sanitizeText(s, 60);
+}
+
+function parseIndianSmsOrUpi(rawInput) {
+  // ReDoS guardrail: cap input to 2000 chars before any regex runs
+  const safeRaw = String(rawInput ?? '').slice(0, MAX_SMS_INPUT_LEN);
+  const text = safeRaw.replace(AppConfig.CONTROL_BIDI_RE, ' ').replace(/\s+/g, ' ').trim();
+
+  if (!text) {
+    return {
+      amount: null,
+      txType: 'unknown',
+      merchant: '',
+      mode: 'Bank Account',
+      category: 'Other',
+      date: getTodayISO(),
+      time12: ''
+    };
+  }
+
+  // 1. Amount extraction (₹ / INR / Rs. / Rs)
+  let amount = null;
+  const amtPatterns = [
+    /(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)/i,
+    /([\d,]+(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹)/i,
+    /(?:debited|paid|sent|spent|credited|received)\s+(?:by\s+|with\s+)?(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d{1,2})?)/i
+  ];
+  for (const re of amtPatterns) {
+    const match = text.match(re);
+    if (match && match[1]) {
+      const cleanedNum = match[1].replace(/,/g, '');
+      const parsed = parseStrictAmount(cleanedNum);
+      if (parsed !== null) {
+        amount = parsed;
+        break;
+      }
+    }
+  }
+
+  // 2. Transaction type (debit vs credit/refund)
+  const isCredit = /\b(credited|received|refund|refunded|cashback|reversed|deposited)\b/i.test(text);
+  const isDebit = /\b(debited|paid|sent|spent|transferred|withdrawn|purchase|deducted|payment\s+of)\b/i.test(text);
+  let txType = 'unknown';
+  if (isCredit && !isDebit) txType = 'credit';
+  else if (isDebit && !isCredit) txType = 'debit';
+  else if (isCredit && isDebit) {
+    const cIdx = text.search(/\b(credited|received|refund|cashback)\b/i);
+    const dIdx = text.search(/\b(debited|paid|sent|spent|transferred|deducted)\b/i);
+    txType = cIdx < dIdx ? 'credit' : 'debit';
+  }
+
+  // 3. Payment Mode
+  let mode = 'Cash';
+  if (/\bupi\s*lite\b/i.test(text)) {
+    mode = 'UPI Lite';
+  } else if (/\b(upi|vpa|phonepe|gpay|google\s*pay|paytm|bhim|cred|amazon\s*pay|fam\s*pay|imps|neft|a\/c|acct|account|bank|card)\b/i.test(text) || /@[a-z]{2,15}\b/i.test(text)) {
+    mode = 'Bank Account';
+  }
+
+  // 4. Merchant / Payee extraction
+  let merchant = '';
+  const merchantPatterns = [
+    /\b(?:paid\s+to|sent\s+to|transferred\s+to|to\s+vpa|vpa)\s+([^.,;\n]{2,65})/i,
+    /\bUPI\/([A-Za-z0-9_.\-\s@]{2,55})/i,
+    /\b(?:to|at)\s+([A-Za-z][A-Za-z0-9&'_.\-\s@]{1,60})/i,
+    /\bvia\s+([A-Za-z][A-Za-z0-9&'_.\-\s]{1,40})/i
+  ];
+  for (const re of merchantPatterns) {
+    const m = text.match(re);
+    if (m && m[1]) {
+      const candidate = cleanMerchantCandidate(m[1]);
+      if (candidate && !/^(upi|imps|neft|bank|account|a\/c|your|the)$/i.test(candidate)) {
+        merchant = candidate;
+        break;
+      }
+    }
+  }
+
+  // 5. Date & Time
+  const date = parseDateFromSms(text);
+  const time12 = parseTimeFromSms(text);
+  const category = inferCategoryFromMerchant(merchant || text);
+
+  return { amount, txType, merchant, mode, category, date, time12 };
+}
+
+function resetSmsParserUI() {
+  lastParsedSmsTime12 = '';
+  if (smsRawInput) smsRawInput.value = '';
+  if (smsParsedAmount) smsParsedAmount.value = '';
+  if (smsParsedNote) smsParsedNote.value = '';
+  if (smsParsedDate) smsParsedDate.value = getTodayISO();
+  if (smsParsedMode) smsParsedMode.value = 'Bank Account';
+  if (smsParsedCategory) smsParsedCategory.value = 'Food';
+  if (smsParsedReviewBox) smsParsedReviewBox.classList.add('hidden');
+  if (saveSmsParsedBtn) saveSmsParsedBtn.disabled = true;
+  setParseNotice(smsParseNotice, '');
+}
+
+function openSmsParserModal() {
+  if (!smsParserModal) return;
+  resetSmsParserUI();
+  openModalWithFocus(smsParserModal, smsPasteClipboardBtn || smsRawInput);
+}
+
+function closeSmsParserModal() {
+  closeModal(smsParserModal);
+  resetSmsParserUI();
+}
+
+function runSmsParseAndPopulate(rawText) {
+  const trimmed = String(rawText ?? '').slice(0, MAX_SMS_INPUT_LEN).trim();
+  if (!trimmed) {
+    setParseNotice(smsParseNotice, 'Paste an SMS or UPI notification first.', 'is-warn');
+    if (smsParsedReviewBox) smsParsedReviewBox.classList.add('hidden');
+    if (saveSmsParsedBtn) saveSmsParsedBtn.disabled = true;
+    return;
+  }
+
+  const parsed = parseIndianSmsOrUpi(trimmed);
+  lastParsedSmsTime12 = parsed.time12 || '';
+
+  if (smsParsedAmount) smsParsedAmount.value = parsed.amount !== null ? String(parsed.amount) : '';
+  if (smsParsedCategory) smsParsedCategory.value = VALID_CATEGORIES.has(parsed.category) ? parsed.category : 'Other';
+  if (smsParsedMode) smsParsedMode.value = VALID_MODES.has(parsed.mode) ? parsed.mode : 'Bank Account';
+  if (smsParsedDate) smsParsedDate.value = parsed.date || getTodayISO();
+  if (smsParsedNote) smsParsedNote.value = parsed.merchant || '';
+
+  if (smsParsedReviewBox) smsParsedReviewBox.classList.remove('hidden');
+  if (saveSmsParsedBtn) saveSmsParsedBtn.disabled = false;
+
+  if (parsed.txType === 'credit') {
+    setParseNotice(
+      smsParseNotice,
+      'Warning: This message looks like a credit or refund. Confirm before logging as an expense.',
+      'is-warn'
+    );
+  } else if (parsed.amount === null) {
+    setParseNotice(
+      smsParseNotice,
+      'Could not detect an amount automatically. Enter the amount below and review before saving.',
+      'is-warn'
+    );
+  } else {
+    const modeLabel = parsed.mode === 'Cash' ? 'Cash (confirm below)' : parsed.mode;
+    setParseNotice(
+      smsParseNotice,
+      `Detected ${formatINR(parsed.amount)} via ${modeLabel}. Review details before saving.`,
+      'is-ok'
+    );
+  }
+}
+
+onEl(openSmsParserBtn, 'click', openSmsParserModal);
+onEl(closeSmsParserBtn, 'click', closeSmsParserModal);
+onEl(cancelSmsParserBtn, 'click', closeSmsParserModal);
+
+onEl(smsPasteClipboardBtn, 'click', async () => {
+  try {
+    if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+      throw new Error('Clipboard API unavailable');
+    }
+    const clipText = await navigator.clipboard.readText();
+    const capped = String(clipText || '').slice(0, MAX_SMS_INPUT_LEN);
+    if (!capped.trim()) {
+      setParseNotice(smsParseNotice, 'Clipboard is empty. Paste the SMS text manually below.', 'is-warn');
+      if (smsRawInput) smsRawInput.focus();
+      return;
+    }
+    if (smsRawInput) smsRawInput.value = capped;
+    runSmsParseAndPopulate(capped);
+  } catch {
+    setParseNotice(
+      smsParseNotice,
+      'Clipboard access was blocked by the browser. Paste the message into the box below.',
+      'is-warn'
+    );
+    if (smsRawInput) smsRawInput.focus();
+  }
+});
+
+onEl(smsParseBtn, 'click', () => {
+  runSmsParseAndPopulate(smsRawInput ? smsRawInput.value : '');
+});
+
+onEl(smsClearBtn, 'click', () => {
+  resetSmsParserUI();
+  if (smsRawInput) smsRawInput.focus();
+});
+
+onEl(smsRawInput, 'paste', () => {
+  setTimeout(() => {
+    if (smsRawInput && smsRawInput.value.trim()) {
+      runSmsParseAndPopulate(smsRawInput.value);
+    }
+  }, 40);
+});
+
+onEl(smsParsedForm, 'submit', (e) => {
+  e.preventDefault();
+  if (saveSmsParsedBtn) saveSmsParsedBtn.click();
+});
+
+onEl(saveSmsParsedBtn, 'click', async () => {
+  const ok = await commitParsedExpenseEntry({
+    amount: smsParsedAmount ? smsParsedAmount.value : '',
+    category: smsParsedCategory ? smsParsedCategory.value : 'Other',
+    mode: smsParsedMode ? smsParsedMode.value : 'Bank Account',
+    date: smsParsedDate ? smsParsedDate.value : getTodayISO(),
+    note: smsParsedNote ? smsParsedNote.value : '',
+    time12: lastParsedSmsTime12
+  });
+  if (ok) {
+    closeSmsParserModal();
+  }
+});
+
+/* --- Feature 1: PhonePe Share Receipt Intake (Privacy Scrubbing & 4-Field Allowlist) --- */
+function hasPendingSharedParam() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return params.get('shared') === '1';
+  } catch {
+    return false;
+  }
+}
+
+function clearSharedQueryParam() {
+  try {
+    if (window.history && window.history.replaceState) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('shared');
+      const cleanPath = url.pathname + (url.search || '') + (url.hash || '');
+      window.history.replaceState({ tab: 'home' }, '', cleanPath || './');
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function revokeReceiptObjectUrl() {
+  if (activeReceiptObjectUrl) {
+    try {
+      URL.revokeObjectURL(activeReceiptObjectUrl);
+    } catch {
+      /* ignore */
+    }
+    activeReceiptObjectUrl = null;
+  }
+  if (sharedReceiptPreviewImg) {
+    sharedReceiptPreviewImg.removeAttribute('src');
+  }
+}
+
+function isAllowedReceiptBlob(blob) {
+  if (!blob || typeof blob !== 'object') return false;
+  const size = Number(blob.size) || 0;
+  const mime = typeof blob.type === 'string' ? blob.type.trim().toLowerCase() : '';
+  if (size <= 0 || size > MAX_RECEIPT_BYTES) return false;
+  if (!mime.startsWith('image/') || mime.includes('svg')) return false;
+  return true;
+}
+
+function openShareTargetDb() {
+  return new Promise((resolve, reject) => {
+    try {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('IndexedDB unavailable'));
+        return;
+      }
+      const req = indexedDB.open(SHARE_TARGET_DB, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(SHARE_TARGET_STORE)) {
+          db.createObjectStore(SHARE_TARGET_STORE);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error || new Error('IDB open error'));
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
+async function consumePendingSharePayload() {
+  try {
+    const db = await openShareTargetDb();
+    return await new Promise((resolve) => {
+      try {
+        const tx = db.transaction(SHARE_TARGET_STORE, 'readwrite');
+        const store = tx.objectStore(SHARE_TARGET_STORE);
+        const getReq = store.get(SHARE_TARGET_KEY);
+        let found = null;
+        getReq.onsuccess = () => {
+          found = getReq.result || null;
+          try {
+            store.delete(SHARE_TARGET_KEY);
+          } catch {
+            /* ignore */
+          }
+        };
+        tx.oncomplete = () => {
+          db.close();
+          resolve(found);
+        };
+        tx.onerror = () => {
+          db.close();
+          resolve(found);
+        };
+      } catch {
+        db.close();
+        resolve(null);
+      }
+    });
+  } catch (err) {
+    Diagnostics.recordError('ShareTargetIDB', err);
+    return null;
+  }
+}
+
+async function tryOnDeviceImageOcr(imageBlob) {
+  try {
+    if (typeof window.TextDetector !== 'function' || typeof createImageBitmap !== 'function') {
+      return '';
+    }
+    const detector = new window.TextDetector();
+    const bitmap = await createImageBitmap(imageBlob);
+    try {
+      const blocks = await detector.detect(bitmap);
+      if (!Array.isArray(blocks) || blocks.length === 0) return '';
+      return blocks
+        .map((b) => (b && typeof b.rawValue === 'string' ? b.rawValue : ''))
+        .join(' ')
+        .slice(0, MAX_SMS_INPUT_LEN);
+    } finally {
+      if (typeof bitmap.close === 'function') bitmap.close();
+    }
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Privacy Redaction Pass (runs BEFORE parsing shared PhonePe/UPI text or OCR):
+ * Strips account/card numbers & masked digits, UPI IDs/handles, phone numbers,
+ * and UTR / reference / transaction IDs.
+ */
+function redactSensitiveReceiptText(rawText) {
+  let s = String(rawText ?? '')
+    .slice(0, MAX_SMS_INPUT_LEN)
+    .replace(AppConfig.CONTROL_BIDI_RE, ' ');
+
+  // 1. Strip UPI IDs / handles (e.g. merchant@ybl, name.123@okaxis, 9876543210@ibl)
+  s = s.replace(/[A-Za-z0-9._%+-]{2,64}@[A-Za-z0-9.-]{2,32}/g, ' ');
+
+  // 2. Strip UTR / Ref / Txn / Transaction / Order IDs with their tokens
+  s = s.replace(
+    /\b(?:utr|upi\s*ref(?:\s*no)?|ref(?:\.|\s*no|\s*id)?|txn(?:\s*id)?|transaction\s*id|order\s*id|rrn|reference(?:\s*no|\s*id)?)\s*[:#\-]?\s*[A-Za-z0-9\-]{4,40}\b/gi,
+    ' '
+  );
+
+  // 3. Strip masked account/card patterns (A/c XX1234, Acct ****5678, XXXX 1234, Card ending 4321)
+  s = s.replace(
+    /\b(?:a\/c|acct|account|card)\s*(?:no\.?|number|ending|xx+|x+|\*+)?\s*[:#\-]?\s*[xX*]{2,12}[\d\s-]{2,8}\b/gi,
+    ' '
+  );
+  s = s.replace(/\b(?:[xX*]{2,12}[\-\s]?\d{2,6}|\d{2,4}[xX*]{2,8}\d{2,4})\b/g, ' ');
+
+  // 4. Strip Indian phone numbers (+91 / 91 / 0 prefixed or standalone 10-digit mobile numbers)
+  s = s.replace(/(?:\+?91[\s-]?)?\b[6-9]\d{9}\b/g, ' ');
+
+  // 5. Strip long 9-18 digit sequences (account, card, UTR, or numeric reference numbers)
+  s = s.replace(/\b\d{9,18}\b/g, ' ');
+
+  return s.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Extracts ONLY the 4 allowlisted fields (name, price, time24, mode) from a shared payload.
+ * Never retains raw text, image blobs, UTRs, UPI handles, phone numbers, or account numbers.
+ */
+function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
+  const rawCapped = String(rawCombinedText ?? '').slice(0, MAX_SMS_INPUT_LEN);
+  const isPhonePeOrUpi =
+    hasUpiHint ||
+    /\b(phonepe|upi|gpay|google\s*pay|paytm|bhim|vpa)\b/i.test(rawCapped) ||
+    /@[a-z]{2,15}\b/i.test(rawCapped);
+  const isUpiLite = /\bupi\s*lite\b/i.test(rawCapped);
+
+  // Run privacy redaction BEFORE parsing
+  const scrubbed = redactSensitiveReceiptText(rawCapped);
+  const parsed = parseIndianSmsOrUpi(scrubbed);
+
+  const name = sanitizeText(redactSensitiveReceiptText(parsed.merchant || ''), 60);
+  const price = parsed.amount !== null ? parsed.amount : null;
+  const now24 = time12To24Hour(formatTime12Hour(new Date())) || '00:00';
+  const time24 = parsed.time12 ? time12To24Hour(parsed.time12) || now24 : now24;
+  const mode = isUpiLite
+    ? 'UPI Lite'
+    : isPhonePeOrUpi
+      ? 'Bank Account'
+      : VALID_MODES.has(parsed.mode)
+        ? parsed.mode
+        : 'Bank Account';
+
+  return {
+    name,
+    price,
+    time24,
+    mode,
+    isCreditWarning: parsed.txType === 'credit'
+  };
+}
+
+function closeSharedReceiptModal() {
+  revokeReceiptObjectUrl();
+  if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.add('hidden');
+  if (sharedReceiptFileMeta) sharedReceiptFileMeta.textContent = '';
+  if (sharedReceiptName) sharedReceiptName.value = '';
+  if (sharedReceiptPrice) sharedReceiptPrice.value = '';
+  if (sharedReceiptTime) sharedReceiptTime.value = '';
+  setParseNotice(sharedReceiptNotice, '');
+  closeModal(sharedReceiptModal);
+}
+
+function openSharedReceiptFallbackModal(message) {
+  if (!sharedReceiptModal) return;
+  revokeReceiptObjectUrl();
+  if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.add('hidden');
+  if (sharedReceiptName) sharedReceiptName.value = '';
+  if (sharedReceiptPrice) sharedReceiptPrice.value = '';
+  if (sharedReceiptTime) {
+    sharedReceiptTime.value = time12To24Hour(formatTime12Hour(new Date())) || '';
+  }
+  if (sharedReceiptMode) sharedReceiptMode.value = 'Bank Account';
+  setParseNotice(
+    sharedReceiptNotice,
+    message || 'No active share payload found. Use Share Receipt from PhonePe, or enter Name, Price, Time & Mode below.',
+    'is-warn'
+  );
+  openModalWithFocus(sharedReceiptModal, sharedReceiptName);
+}
+
+async function openSharedReceiptModalWithPayload(payload) {
+  if (!sharedReceiptModal) return;
+  if (!payload) {
+    openSharedReceiptFallbackModal();
+    return;
+  }
+
+  revokeReceiptObjectUrl();
+
+  const sharedParts = [payload.title, payload.text, payload.url]
+    .map((s) => String(s || '').trim())
+    .filter(Boolean);
+  let transientText = sharedParts.join(' ').slice(0, MAX_SMS_INPUT_LEN);
+
+  let hasImage = false;
+  if (payload.fileRejectedReason === 'size') {
+    setParseNotice(sharedReceiptNotice, 'Shared image exceeded the 10 MB limit and was skipped.', 'is-error');
+  } else if (payload.fileRejectedReason === 'type') {
+    setParseNotice(sharedReceiptNotice, 'Unsupported file type skipped. Only PNG/JPG/WebP images are allowed.', 'is-error');
+  } else if (isAllowedReceiptBlob(payload.fileBlob)) {
+    hasImage = true;
+    activeReceiptObjectUrl = URL.createObjectURL(payload.fileBlob);
+    if (sharedReceiptPreviewImg) sharedReceiptPreviewImg.src = activeReceiptObjectUrl;
+    if (sharedReceiptFileMeta) {
+      const kb = Math.max(1, Math.round(payload.fileBlob.size / 1024));
+      sharedReceiptFileMeta.textContent = `Temporary preview (${kb} KB) — discarded on close`;
+    }
+    if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.remove('hidden');
+
+    if (!transientText) {
+      const ocrText = await tryOnDeviceImageOcr(payload.fileBlob);
+      if (ocrText) transientText = ocrText;
+    }
+  } else if (sharedReceiptPreviewWrap) {
+    sharedReceiptPreviewWrap.classList.add('hidden');
+  }
+
+  const fields = extractAllowlistedReceiptFields(transientText, hasImage);
+
+  // Immediately clear transient references so raw text / blob are eligible for GC
+  transientText = '';
+  payload.fileBlob = null;
+  payload.text = '';
+  payload.title = '';
+  payload.url = '';
+
+  if (sharedReceiptName) sharedReceiptName.value = fields.name;
+  if (sharedReceiptPrice) {
+    sharedReceiptPrice.value = fields.price !== null ? String(fields.price) : '';
+  }
+  if (sharedReceiptTime) sharedReceiptTime.value = fields.time24;
+  if (sharedReceiptMode) sharedReceiptMode.value = fields.mode;
+
+  if (!payload.fileRejectedReason) {
+    if (fields.isCreditWarning) {
+      setParseNotice(
+        sharedReceiptNotice,
+        'Warning: Shared receipt looks like a credit or refund. Confirm before adding.',
+        'is-warn'
+      );
+    } else if (fields.price !== null) {
+      setParseNotice(
+        sharedReceiptNotice,
+        `Sensitive IDs scrubbed. Extracted ${formatINR(fields.price)} — tap Add Expense to save.`,
+        'is-ok'
+      );
+    } else if (hasImage) {
+      setParseNotice(
+        sharedReceiptNotice,
+        'Receipt preview attached (not saved). Confirm Name, Price, Time & Mode below.',
+        'is-ok'
+      );
+    } else {
+      setParseNotice(
+        sharedReceiptNotice,
+        'Sensitive IDs scrubbed. Review Name, Price, Time & Mode before saving.',
+        'is-warn'
+      );
+    }
+  }
+
+  openModalWithFocus(sharedReceiptModal, fields.price === null ? sharedReceiptPrice : saveSharedReceiptBtn);
+}
+
+async function checkAndHandleSharedTarget() {
+  if (!hasPendingSharedParam()) return;
+  clearSharedQueryParam();
+  const payload = await consumePendingSharePayload();
+  if (!payload) {
+    openSharedReceiptFallbackModal(
+      'Opened outside a Share Receipt session. Share from PhonePe or enter the 4 fields below.'
+    );
+    return;
+  }
+  await openSharedReceiptModalWithPayload(payload);
+}
+
+onEl(closeSharedReceiptBtn, 'click', closeSharedReceiptModal);
+onEl(cancelSharedReceiptBtn, 'click', closeSharedReceiptModal);
+
+onEl(sharedReceiptQuickAmounts, 'click', (e) => {
+  const btn = e.target.closest('[data-receipt-amt]');
+  if (!btn || !sharedReceiptPrice) return;
+  const val = parseStrictAmount(btn.dataset.receiptAmt);
+  if (val === null) return;
+  sharedReceiptPrice.value = String(val);
+  sharedReceiptPrice.focus();
+});
+
+onEl(sharedReceiptForm, 'submit', (e) => {
+  e.preventDefault();
+  if (saveSharedReceiptBtn) saveSharedReceiptBtn.click();
+});
+
+onEl(saveSharedReceiptBtn, 'click', async () => {
+  const cleanName = sanitizeText(
+    redactSensitiveReceiptText(sharedReceiptName ? sharedReceiptName.value : ''),
+    60
+  );
+  const rawTime24 = sharedReceiptTime ? sharedReceiptTime.value.trim() : '';
+  const time12 = rawTime24 ? time24To12Hour(rawTime24) : formatTime12Hour(new Date());
+  const mode =
+    sharedReceiptMode && VALID_MODES.has(sharedReceiptMode.value)
+      ? sharedReceiptMode.value
+      : 'Bank Account';
+  const inferredCategory = inferCategoryFromMerchant(cleanName);
+
+  const ok = await commitParsedExpenseEntry({
+    amount: sharedReceiptPrice ? sharedReceiptPrice.value : '',
+    category: VALID_CATEGORIES.has(inferredCategory) ? inferredCategory : 'Other',
+    mode,
+    date: getTodayISO(),
+    note: cleanName,
+    time12
+  });
+  if (ok) {
+    closeSharedReceiptModal();
+  }
+});
 
 /* ============================================================================
    23. BOOTSTRAPPING (ALWAYS OPENS ON HOME AT SCROLL 0,0)
@@ -5642,9 +6551,11 @@ function init() {
     updateSyncUI('Saved on Device', 'default');
   }
 
+  renderAppMetadata();
   syncSearchClearBtn();
   renderMoreList();
   renderAll();
+  checkAndHandleSharedTarget();
 }
 
 init();
