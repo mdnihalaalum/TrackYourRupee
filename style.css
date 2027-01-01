@@ -1,5 +1,5 @@
 /* ============================================================================
-   TRACKYOURRUPEE v12.4 — OBSIDIAN & CHAMPAGNE GOLD DESIGN SYSTEM
+   TRACKYOURRUPEE v12.5 — OBSIDIAN & CHAMPAGNE GOLD DESIGN SYSTEM
    Obsidian & Champagne Gold (Dark) & Ivory Champagne Glass (Light) • Strict CSP
    ============================================================================ */
 
@@ -3694,17 +3694,49 @@ button:focus-visible {
 
 @media (max-width: 640px) {
   .wallet-module {
-    padding: 9px 11px;
-    gap: 6px;
+    padding: 7px 11px;
+    gap: 4px;
   }
 
   .wallet-module .module-header {
     margin-bottom: 0;
+    gap: 6px;
+  }
+
+  .wallet-module .module-header h3 {
+    line-height: 1.15;
+  }
+
+  .wallet-module .module-header .muted-text {
+    font-size: 0.72rem;
+    line-height: 1.15;
+  }
+
+  .wallet-module .status-pill {
+    padding: 2px 8px;
+  }
+
+  .wallet-module .mini-edit-btn {
+    min-height: 30px;
+    padding: 3px 9px;
+  }
+
+  .wallet-module .stat-block {
+    gap: 1px;
   }
 
   .wallet-hero-amount {
-    font-size: 1.46rem;
-    line-height: 1.08;
+    font-size: 1.56rem;
+    line-height: 1.06;
+  }
+
+  .wallet-module .metric-sub {
+    font-size: 0.71rem;
+    line-height: 1.2;
+  }
+
+  .wallet-module .bar-track {
+    height: 6px;
   }
 
   .wallet-mini-strip {
@@ -3712,7 +3744,22 @@ button:focus-visible {
   }
 
   .wallet-mini-cell {
-    padding: 5px 7px;
+    padding: 4px 7px;
+    gap: 1px;
+  }
+
+  .wallet-mini-cell .metric-label {
+    font-size: 0.64rem;
+    line-height: 1.15;
+  }
+
+  .wallet-mini-cell strong {
+    line-height: 1.18;
+  }
+
+  .wallet-pace-line {
+    font-size: 0.72rem;
+    line-height: 1.2;
   }
 }
 
