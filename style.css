@@ -3855,7 +3855,7 @@
     align-items: center;
     width: max-content;
     will-change: transform;
-    animation: tyrNoticeScrollRTL 12s linear infinite;
+    animation: tyrNoticeScrollRTL 12s linear -7s infinite;
   }
 
   .notice-bar:hover .notice-marquee-track,
