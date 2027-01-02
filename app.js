@@ -21,7 +21,7 @@
 const APP_META = Object.freeze({
   created: '2026-11-07',
   updated: '2027-01-02',
-  version: 'tyr-v12.9'
+  version: 'tyr-v12.9.2'
 });
 
 const AppConfig = Object.freeze({
@@ -220,6 +220,9 @@ function bindSingleTapAction(el, actionKey, handler, lockMs = 350) {
     if (e && e.type === 'pointerdown') {
       if (e.button !== undefined && e.button !== 0) return;
       if (e.cancelable) e.preventDefault();
+    } else if (e && e.type === 'click' && e.detail > 0) {
+      e.preventDefault(); // already handled on pointerdown
+      return;
     }
     const now = Date.now();
     const last = _singleTapActionLocks.get(actionKey) || 0;
@@ -651,8 +654,20 @@ function recordTombstone(id) {
   if (!norm) return;
   const existing = normalizeTombstones(appData.deletedIds);
   const filtered = existing.filter((t) => t.id !== norm);
-  filtered.push({ id: norm, ts: Date.now() });
+  const record = [
+    ...(appData.expenses || []),
+    ...(appData.shortcuts || []),
+    ...(appData.recurring || [])
+  ].find((item) => normalizeId(item.id) === norm);
+  filtered.push({ id: norm, ts: Math.max(Date.now(), (record && record.updatedAt) || 0) });
   appData.deletedIds = filtered.slice(-AppConfig.MAX_TOMBSTONES);
+}
+
+/* A revived record must be stamped newer than its delete marker, or the next merge drops it again. */
+function getReviveTimestamp(id) {
+  const norm = normalizeId(id);
+  const marker = normalizeTombstones(appData.deletedIds).find((t) => t.id === norm);
+  return Math.max(Date.now(), marker ? marker.ts + 1 : 0);
 }
 
 function removeTombstonesForIds(idsToRestore) {
@@ -925,13 +940,18 @@ const StorageService = {
       ...(base.deletedIds || []),
       ...(incoming.deletedIds || [])
     ]);
-    const deletedSet = new Set(mergedTombstones.map((t) => t.id));
+    const deletedAt = new Map(mergedTombstones.map((t) => [t.id, t.ts]));
+    const revivedIds = new Set();
 
     const mergeList = (listA, listB) => {
       const map = new Map();
       [...(listA || []), ...(listB || [])].forEach((item) => {
         const id = normalizeId(item.id);
-        if (!id || deletedSet.has(id)) return;
+        if (!id) return;
+        if (deletedAt.has(id)) {
+          if ((item.updatedAt || 0) <= deletedAt.get(id)) return;
+          revivedIds.add(id);
+        }
         const normalized = { ...item, id };
         const existing = map.get(id);
         if (!existing || (normalized.updatedAt || 0) >= (existing.updatedAt || 0)) {
@@ -966,7 +986,8 @@ const StorageService = {
     const budgetUpdatedAt = { ...(base.budgetUpdatedAt || {}) };
     const allMonths = new Set([
       ...Object.keys(base.budgets || {}),
-      ...Object.keys(incoming.budgets || {})
+      ...Object.keys(incoming.budgets || {}),
+      ...Object.keys(incoming.budgetUpdatedAt || {})
     ]);
     allMonths.forEach((ym) => {
       const baseTs = Number(budgetUpdatedAt[ym]) || 0;
@@ -994,7 +1015,7 @@ const StorageService = {
       budgetUpdatedAt,
       categoryCaps,
       categoryCapsUpdatedAt,
-      deletedIds: mergedTombstones,
+      deletedIds: mergedTombstones.filter((t) => !revivedIds.has(t.id)),
       expenses,
       shortcuts,
       recurring
@@ -1181,7 +1202,7 @@ const StorageService = {
       `https://www.googleapis.com/drive/v3/files/${safeId}?alt=media`
     );
     const json = await res.json();
-    return this.unpackData(json, true);
+    return this.unpackData(json, false);
   },
 
   async writeDriveData(data) {
@@ -1233,7 +1254,7 @@ const StorageService = {
         if (!forceOverwrite) {
           const cloudData = await this.readDriveData();
           if (cloudData) {
-            merged = this.mergeSnapshots(merged, cloudData, { preferOrder: 'base' });
+            merged = this.mergeSnapshots(appData, cloudData, { preferOrder: 'base' });
             appData = merged;
             this.saveLocal(merged);
             renderAll();
@@ -2633,14 +2654,17 @@ onEl(jsonRestoreInput, 'change', async (e) => {
 
     const unpacked = StorageService.unpackData(parsed, true);
 
-    const idsInBackup = [
-      ...unpacked.expenses.map((x) => x.id),
-      ...unpacked.shortcuts.map((x) => x.id),
-      ...unpacked.recurring.map((x) => x.id)
-    ];
-    removeTombstonesForIds(idsInBackup);
-
+    // Snapshot first, so rollback returns the exact pre-restore state
     StorageService.createPreRestoreSafetySnapshot(appData);
+
+    const deletedMarkers = new Set(normalizeTombstones(appData.deletedIds).map((t) => t.id));
+    [...unpacked.expenses, ...unpacked.shortcuts, ...unpacked.recurring].forEach((item) => {
+      if (deletedMarkers.has(item.id)) item.updatedAt = getReviveTimestamp(item.id);
+    });
+    // Let the backup bring back budgets that were reset on this device
+    Object.keys(unpacked.budgets).forEach((ym) => {
+      if (appData.budgets[ym] === undefined) unpacked.budgetUpdatedAt[ym] = Date.now();
+    });
     appData = StorageService.mergeSnapshots(appData, unpacked, { preferOrder: 'incoming' });
 
     const savedOk = await StorageService.saveData(appData);
@@ -3674,8 +3698,9 @@ async function deleteExpenseById(id, silent = false) {
 
   if (!silent) {
     showAppToast(`Deleted ${formatINR(deletedTx.amount)} — Undo`, async () => {
+      const revivedAt = getReviveTimestamp(deletedTx.id);
       removeTombstonesForIds([deletedTx.id]);
-      appData.expenses.unshift({ ...deletedTx, updatedAt: Date.now() });
+      appData.expenses.unshift({ ...deletedTx, updatedAt: revivedAt });
       appData.expenses.sort(compareTransactionsDesc);
       renderAll();
       await StorageService.saveData(appData);
@@ -5147,7 +5172,7 @@ document.addEventListener('visibilitychange', () => {
     lastHiddenAt = 0;
     if (hasPendingSharedParam()) {
       checkAndHandleSharedTarget();
-    } else if (elapsed > AppConfig.RESUME_HOME_THRESHOLD_MS) {
+    } else if (elapsed > AppConfig.RESUME_HOME_THRESHOLD_MS && !receiptOcrInFlight) {
       resetToHomeScreen(true);
     }
   }
@@ -5160,7 +5185,7 @@ window.addEventListener('pageshow', (event) => {
     checkAndHandleSharedTarget();
     return;
   }
-  if (event && event.persisted) {
+  if (event && event.persisted && !receiptOcrInFlight) {
     resetToHomeScreen(true);
   } else {
     applyTabUI('home', true);
@@ -6050,7 +6075,7 @@ function parseIndianSmsOrUpi(rawInput) {
   // 1. Amount extraction (₹ / INR / Rs. / Rs)
   let amount = null;
   const amtPatterns = [
-    /(?:₹|rs\.?|inr)\s*([\d,]+(?:\.\d{1,2})?)/i,
+    /(?:₹|\brs\.?|\binr)\s*([\d,]+(?:\.\d{1,2})?)/i,
     /([\d,]+(?:\.\d{1,2})?)\s*(?:rs\.?|inr|₹)/i,
     /(?:debited|paid|sent|spent|credited|received)\s+(?:by\s+|with\s+)?(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d{1,2})?)/i
   ];
@@ -6245,7 +6270,9 @@ bindSingleTapAction(saveSmsParsedBtn, 'sms:save', async () => {
 });
 
 /* --- Feature 1: PhonePe Share Receipt Intake (Local OCR + Privacy Scrub + Guaranteed Cleanup) --- */
-const LOCAL_OCR_TIMEOUT_MS = 20000;
+const LOCAL_OCR_TIMEOUT_MS = 45000; // cold share launch also has to download the OCR engine
+let receiptSessionId = 0; // bumps on every open/close so a stale OCR run cannot fill a newer form
+let receiptOcrInFlight = false;
 
 function hasPendingSharedParam() {
   try {
@@ -6442,53 +6469,54 @@ function yieldUiFrame() {
   });
 }
 
+/* Resize to 900px wide max (never upscale), keeping the FULL receipt height. */
+function drawReceiptCanvas(bitmap, filter) {
+  const srcW = bitmap.width || 1;
+  const srcH = bitmap.height || 1;
+  const scale = Math.min(1, 900 / srcW);
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(srcW * scale));
+  canvas.height = Math.max(1, Math.round(srcH * scale));
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas unavailable');
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (filter) ctx.filter = filter;
+  ctx.drawImage(bitmap, 0, 0, srcW, srcH, 0, 0, canvas.width, canvas.height);
+  ctx.filter = 'none';
+  return canvas;
+}
+
+/* Fallback order: filtered resize -> plain resize -> original blob. Never throws. */
 async function preprocessReceiptImageToCanvas(imageBlob) {
   let bitmap = null;
   try {
     if (typeof createImageBitmap !== 'function') return imageBlob;
     bitmap = await createImageBitmap(imageBlob);
-    const srcW = bitmap.width || 1;
-    const srcH = bitmap.height || 1;
-    // Crop vertically to top 70% to skip footer/branding noise
-    const cropH = Math.max(1, Math.round(srcH * 0.7));
-    // Cap canvas width to 900px max (never upscale)
-    const scale = Math.min(1, 900 / srcW);
-    const dstW = Math.max(1, Math.round(srcW * scale));
-    const dstH = Math.max(1, Math.round(cropH * scale));
 
-    // Sample a single background corner pixel to detect dark-mode vs light-mode
-    let isDarkBg = false;
     try {
-      const probeCanvas = document.createElement('canvas');
-      probeCanvas.width = 4;
-      probeCanvas.height = 4;
-      const probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
-      if (probeCtx) {
-        probeCtx.drawImage(bitmap, 0, 0, Math.min(16, srcW), Math.min(16, srcH), 0, 0, 4, 4);
-        const px = probeCtx.getImageData(2, 2, 1, 1).data;
-        const lum = 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2];
-        isDarkBg = lum < 128;
+      // Sample one background corner pixel to detect dark-mode receipts
+      let isDarkBg = false;
+      try {
+        const probe = document.createElement('canvas');
+        probe.width = 4;
+        probe.height = 4;
+        const probeCtx = probe.getContext('2d', { willReadFrequently: true });
+        if (probeCtx) {
+          probeCtx.drawImage(bitmap, 0, 0, Math.min(16, bitmap.width), Math.min(16, bitmap.height), 0, 0, 4, 4);
+          const px = probeCtx.getImageData(2, 2, 1, 1).data;
+          isDarkBg = 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2] < 128;
+        }
+      } catch {
+        isDarkBg = false;
       }
+      return drawReceiptCanvas(
+        bitmap,
+        isDarkBg ? 'invert(1) grayscale(1) contrast(1.2)' : 'grayscale(1) contrast(1.2)'
+      );
     } catch {
-      isDarkBg = false;
+      return drawReceiptCanvas(bitmap, '');
     }
-
-    const canvas = document.createElement('canvas');
-    canvas.width = dstW;
-    canvas.height = dstH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return imageBlob;
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, dstW, dstH);
-
-    // Native GPU/browser filter (zero JS pixel loops; invert only on dark-mode receipts)
-    ctx.filter = isDarkBg
-      ? 'invert(1) grayscale(1) contrast(1.2)'
-      : 'grayscale(1) contrast(1.2)';
-    ctx.drawImage(bitmap, 0, 0, srcW, cropH, 0, 0, dstW, dstH);
-    ctx.filter = 'none';
-    return canvas;
   } catch {
     return imageBlob;
   } finally {
@@ -6498,7 +6526,136 @@ async function preprocessReceiptImageToCanvas(imageBlob) {
   }
 }
 
-async function tryOnDeviceImageOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) {
+function describeOcrError(err) {
+  const raw = err && err.message ? err.message : String(err || 'unknown error');
+  return sanitizeText(raw.replace(/https?:\/\/\S+/g, '').replace(/\s+/g, ' '), 60) || 'unknown error';
+}
+
+/*
+ * The English OCR model has no reliable rupee sign: it reads it as 2, 3, ¥, F, Z, $ and so on,
+ * so "₹34" becomes "234" or "334". Text alone cannot fix that, so check the glyph's shape.
+ * Rupee = full top bar + second bar just below + a bottom tail that sits to the right.
+ */
+function findInkRuns(image) {
+  const { data, width, height } = image;
+  const lum = new Float32Array(width * height);
+  let min = 255;
+  let max = 0;
+  for (let i = 0; i < lum.length; i++) {
+    lum[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+    if (lum[i] < min) min = lum[i];
+    if (lum[i] > max) max = lum[i];
+  }
+  if (max - min < 40) return null;
+  const mid = (min + max) / 2;
+  let dark = 0;
+  for (let i = 0; i < lum.length; i++) if (lum[i] < mid) dark++;
+  const inkIsDark = dark < lum.length / 2;
+  const ink = (x, y) => (lum[y * width + x] < mid) === inkIsDark;
+
+  const runs = [];
+  let start = -1;
+  for (let x = 0; x <= width; x++) {
+    let hasInk = false;
+    for (let y = 0; x < width && y < height && !hasInk; y++) hasInk = ink(x, y);
+    if (hasInk && start < 0) start = x;
+    if (!hasInk && start >= 0) {
+      let top = height;
+      let bottom = -1;
+      for (let y = 0; y < height; y++) {
+        for (let cx = start; cx < x; cx++) {
+          if (ink(cx, y)) {
+            if (y < top) top = y;
+            bottom = y;
+            break;
+          }
+        }
+      }
+      runs.push({ x0: start, x1: x, y0: top, y1: bottom + 1 });
+      start = -1;
+    }
+  }
+  return { runs, ink };
+}
+
+function isRupeeShape(run, ink) {
+  const w = run.x1 - run.x0;
+  const h = run.y1 - run.y0;
+  if (w < 6 || h < 12 || w > h * 1.1) return false;
+  const rowStats = (from, to) => {
+    let widest = 0;
+    let sumX = 0;
+    let count = 0;
+    for (let y = run.y0 + Math.floor(h * from); y < run.y0 + Math.ceil(h * to); y++) {
+      let n = 0;
+      for (let x = run.x0; x < run.x1; x++) {
+        if (ink(x, y)) {
+          n++;
+          sumX += (x - run.x0 + 0.5) / w;
+          count++;
+        }
+      }
+      widest = Math.max(widest, n / w);
+    }
+    return { widest, centre: count ? sumX / count : 0 };
+  };
+  const bottom = rowStats(0.88, 1);
+  return (
+    rowStats(0, 0.12).widest >= 0.75 &&
+    rowStats(0.18, 0.45).widest >= 0.65 &&
+    bottom.widest <= 0.6 &&
+    bottom.centre > 0.55
+  );
+}
+
+/* Rewrites only amount-like words whose first glyph really is a rupee sign. */
+function restoreRupeeSigns(data, source) {
+  const text = String((data && data.text) || '');
+  if (!data || !Array.isArray(data.words) || !source || typeof source.getContext !== 'function') {
+    return text;
+  }
+  try {
+    const ctx = source.getContext('2d');
+    let out = '';
+    let cursor = 0;
+    for (const word of data.words) {
+      const raw = String((word && word.text) || '');
+      const at = raw ? text.indexOf(raw, cursor) : -1;
+      if (at < 0) continue;
+      if (!/^[^\d\s]?\d[\d,]*(?:\.\d{1,2})?$/.test(raw) || !word.bbox) continue;
+      const { x0, y0, x1, y1 } = word.bbox;
+      if (x1 <= x0 || y1 <= y0) continue;
+      const found = findInkRuns(ctx.getImageData(x0, y0, x1 - x0, y1 - y0));
+      if (!found || !found.runs.length || !isRupeeShape(found.runs[0], found.ink)) continue;
+
+      // Is the rupee already one of the characters read, or was it left out of the text?
+      const tall = found.runs.filter((r) => r.y1 - r.y0 >= (y1 - y0) * 0.55).length;
+      const chars = raw.replace(/[.,]/g, '').length;
+      let fixed = '';
+      if (tall === chars + 1) fixed = `₹${raw}`;
+      else if ((tall === chars && raw[0] !== '1') || !/^\d/.test(raw)) fixed = `₹${raw.slice(1)}`;
+      else continue;
+
+      out += text.slice(cursor, at) + fixed;
+      cursor = at + raw.length;
+    }
+    return out + text.slice(cursor);
+  } catch {
+    return text;
+  }
+}
+
+/* UPI Lite versus bank account. Ignores "Try UPI Lite" style adverts. */
+function mentionsUpiLite(rawText) {
+  const withoutAds = String(rawText || '').replace(
+    /\b(?:try|activate|enable|set\s*up|switch\s+to|introducing|pay\s+with|use)\b[^\n.]{0,20}?up[i1l|!]\s*l[i1l|!]te/gi,
+    ' '
+  );
+  return /\bup[i1l|!]\s*[-•:]?\s*l[i1l|!]te\b/i.test(withoutAds);
+}
+
+/* The single OCR pipeline for BOTH Share Target and Import Receipt. */
+async function runReceiptOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) {
   let timerId = null;
   let worker = null;
   let bitmap = null;
@@ -6559,17 +6716,24 @@ async function tryOnDeviceImageOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) 
     }
     worker = createdWorker;
 
-    const result = await worker.recognize(prepped);
-    const rawText = result && result.data && typeof result.data.text === 'string'
-      ? result.data.text.slice(0, MAX_SMS_INPUT_LEN)
-      : '';
+    let result;
+    let source = prepped;
+    try {
+      result = await worker.recognize(prepped);
+    } catch (err) {
+      if (prepped === imageBlob || settled) throw err;
+      source = imageBlob;
+      result = await worker.recognize(imageBlob);
+    }
+    const rawText = restoreRupeeSigns(result && result.data, source).slice(0, MAX_SMS_INPUT_LEN);
     return { text: rawText, status: rawText.trim() ? 'ok' : 'empty' };
   };
 
   try {
     return await Promise.race([runOcr(), timeoutPromise]);
-  } catch {
-    return { text: '', status: 'error' };
+  } catch (err) {
+    Diagnostics.recordError('ReceiptOCR', err);
+    return { text: '', status: 'error', reason: describeOcrError(err) };
   } finally {
     settled = true;
     if (timerId !== null) clearTimeout(timerId);
@@ -6736,7 +6900,7 @@ function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
     hasUpiHint ||
     /\b(phonepe|upi|gpay|google\s*pay|paytm|bhim|vpa)\b/i.test(rawCapped) ||
     /@[a-z]{2,15}\b/i.test(rawCapped);
-  const isUpiLite = /\bupi\s*lite\b/i.test(rawCapped);
+  const isUpiLite = mentionsUpiLite(rawCapped);
 
   const scrubbed = redactSensitiveReceiptText(rawCapped);
   const parsed = parseIndianSmsOrUpi(scrubbed);
@@ -6768,11 +6932,14 @@ function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
     price,
     time24,
     mode,
+    hasTime: Boolean(parsed.time12),
     isCreditWarning: parsed.txType === 'credit'
   };
 }
 
 function closeSharedReceiptModal() {
+  receiptSessionId++;
+  receiptOcrInFlight = false;
   try {
     if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.add('hidden');
     if (sharedReceiptFileMeta) sharedReceiptFileMeta.textContent = '';
@@ -6793,6 +6960,8 @@ function closeSharedReceiptModal() {
 
 function openSharedReceiptFallbackModal(message) {
   if (!sharedReceiptModal) return;
+  receiptSessionId++;
+  receiptOcrInFlight = false;
   revokeReceiptObjectUrl();
   setReceiptOcrStatus('');
   if (sharedReceiptPreviewWrap) sharedReceiptPreviewWrap.classList.add('hidden');
@@ -6821,12 +6990,15 @@ async function openSharedReceiptModalWithPayload(payload) {
     return;
   }
 
+  const sessionId = ++receiptSessionId;
+  receiptOcrInFlight = false;
   revokeReceiptObjectUrl();
   setReceiptOcrStatus('');
+  if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.add('hidden');
 
   let transientText = '';
+  let ocrText = '';
   let hasImage = false;
-  let ocrOutcome = null;
 
   try {
     const sharedParts = [payload.title, payload.text, payload.url]
@@ -6856,7 +7028,10 @@ async function openSharedReceiptModalWithPayload(payload) {
 
     // Open review sheet immediately so user sees preview & live OCR status without cold-load delay
     const now24 = time12To24Hour(formatTime12Hour(new Date())) || '';
-    if (sharedReceiptTime && !sharedReceiptTime.value) sharedReceiptTime.value = now24;
+    if (sharedReceiptName) sharedReceiptName.value = '';
+    if (sharedReceiptPrice) sharedReceiptPrice.value = '';
+    if (sharedReceiptTime) sharedReceiptTime.value = now24;
+    setParseNotice(sharedReceiptNotice, rejectedReason ? sharedReceiptNotice.textContent : '', rejectedReason ? 'is-error' : '');
     if (sharedReceiptMode) sharedReceiptMode.value = 'Bank Account';
     if (sharedReceiptCategory) sharedReceiptCategory.value = CATEGORIES[0].value;
     if (sharedReceiptNote) sharedReceiptNote.value = '';
@@ -6864,32 +7039,79 @@ async function openSharedReceiptModalWithPayload(payload) {
     const receiptModalBody = sharedReceiptModal.querySelector('.modal-body');
     if (receiptModalBody) receiptModalBody.scrollTop = 0;
 
-    if (validBlob && !transientText) {
+    // Anything the user edits while OCR runs must not be overwritten afterwards
+    const formFields = [
+      sharedReceiptName,
+      sharedReceiptPrice,
+      sharedReceiptTime,
+      sharedReceiptMode,
+      sharedReceiptCategory
+    ];
+    const initialValues = new Map(formFields.filter(Boolean).map((el) => [el, el.value]));
+    const fillIfUntouched = (el, value) => {
+      if (el && el.value === initialValues.get(el)) el.value = value;
+    };
+
+    // OCR runs whenever there is an image, even if the share also carried title/text/url
+    let ocrFailure = '';
+    if (validBlob) {
+      receiptOcrInFlight = true;
       setReceiptOcrStatus('Reading receipt locally...', false);
-      ocrOutcome = await tryOnDeviceImageOcr(validBlob, LOCAL_OCR_TIMEOUT_MS);
-      if (ocrOutcome.status === 'ok' && ocrOutcome.text) {
-        transientText = ocrOutcome.text;
-        setReceiptOcrStatus('Fields detected — sensitive IDs scrubbed.', false);
-        if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.add('hidden');
+      const outcome = await runReceiptOcr(validBlob);
+      if (sessionId !== receiptSessionId) return; // closed or replaced while reading
+      receiptOcrInFlight = false;
+      if (outcome.status === 'ok' && outcome.text) {
+        ocrText = outcome.text;
       } else {
-        setReceiptOcrStatus('Could not read receipt — enter manually', true);
-        if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.remove('hidden');
+        ocrFailure =
+          outcome.status === 'timeout'
+            ? 'timed out'
+            : outcome.status === 'empty'
+              ? 'no text found'
+              : outcome.reason || 'unknown error';
       }
     }
 
-    const fields = extractAllowlistedReceiptFields(transientText, hasImage);
+    // Image text wins; shared text only fills gaps, and only if it holds an amount
+    const textFields = extractAllowlistedReceiptFields(transientText, hasImage);
+    let fields = textFields;
+    if (ocrText) {
+      const imageFields = extractAllowlistedReceiptFields(ocrText, true);
+      const useText = textFields.price !== null;
+      fields = {
+        ...imageFields,
+        mode: textFields.mode === 'UPI Lite' ? 'UPI Lite' : imageFields.mode,
+        name: imageFields.name || (useText ? textFields.name : ''),
+        price: imageFields.price !== null ? imageFields.price : textFields.price,
+        time24: !imageFields.hasTime && textFields.hasTime ? textFields.time24 : imageFields.time24
+      };
+    } else if (hasImage && textFields.price === null) {
+      fields = { ...textFields, name: '', isCreditWarning: false };
+    }
 
-    if (sharedReceiptName) sharedReceiptName.value = fields.name;
-    if (sharedReceiptPrice) {
-      sharedReceiptPrice.value = fields.price !== null ? String(fields.price) : '';
+    if (ocrFailure) {
+      setReceiptOcrStatus(`Local OCR failed: ${ocrFailure}`, true);
+    } else if (ocrText) {
+      const found = Boolean(fields.name) || fields.price !== null;
+      setReceiptOcrStatus(
+        found ? 'Fields detected — sensitive IDs scrubbed.' : 'Local OCR failed: no receipt fields found',
+        !found
+      );
     }
-    if (sharedReceiptTime) sharedReceiptTime.value = fields.time24;
-    if (sharedReceiptMode) sharedReceiptMode.value = fields.mode;
-    if (sharedReceiptCategory) {
-      const inferredCat = inferCategoryFromMerchant(fields.name);
-      sharedReceiptCategory.value = VALID_CATEGORIES.has(inferredCat) ? inferredCat : CATEGORIES[0].value;
+    if (sharedReceiptFallbackSmsBtn) {
+      const needsHelp = hasImage && (Boolean(ocrFailure) || fields.price === null);
+      sharedReceiptFallbackSmsBtn.classList.toggle('hidden', !needsHelp);
     }
-    if (sharedReceiptNote) sharedReceiptNote.value = '';
+
+    fillIfUntouched(sharedReceiptName, fields.name);
+    fillIfUntouched(sharedReceiptPrice, fields.price !== null ? String(fields.price) : '');
+    fillIfUntouched(sharedReceiptTime, fields.time24);
+    fillIfUntouched(sharedReceiptMode, fields.mode);
+    const inferredCat = inferCategoryFromMerchant(fields.name);
+    fillIfUntouched(
+      sharedReceiptCategory,
+      VALID_CATEGORIES.has(inferredCat) ? inferredCat : CATEGORIES[0].value
+    );
     if (receiptModalBody) receiptModalBody.scrollTop = 0;
 
     if (!rejectedReason) {
@@ -6909,7 +7131,7 @@ async function openSharedReceiptModalWithPayload(payload) {
         setParseNotice(
           sharedReceiptNotice,
           'Receipt preview attached (not saved). Confirm Name, Price, Time & Mode below.',
-          'is-ok'
+          'is-warn'
         );
       } else {
         setParseNotice(
@@ -6921,11 +7143,14 @@ async function openSharedReceiptModalWithPayload(payload) {
     }
   } catch (err) {
     Diagnostics.recordError('SharedReceiptOpen', err);
-    revokeReceiptObjectUrl();
+    if (sessionId !== receiptSessionId) return;
+    receiptOcrInFlight = false;
+    setReceiptOcrStatus(`Local OCR failed: ${describeOcrError(err)}`, true);
     setParseNotice(sharedReceiptNotice, 'Could not read shared receipt. Enter Name, Price, Time & Mode below.', 'is-warn');
   } finally {
     // Always drop raw text and blob references immediately after extraction
     transientText = '';
+    ocrText = '';
     if (payload && typeof payload === 'object') {
       payload.fileBuffer = null;
       payload.fileBlob = null;
@@ -6982,8 +7207,8 @@ function triggerGalleryReceiptPicker() {
   receiptFileInput.click();
 }
 
-bindSingleTapAction(openImportReceiptBtn, 'receipt:importGallery', triggerGalleryReceiptPicker);
-bindSingleTapAction(sharedReceiptImportBtn, 'receipt:importGalleryModal', triggerGalleryReceiptPicker);
+onEl(openImportReceiptBtn, 'click', triggerGalleryReceiptPicker);
+onEl(sharedReceiptImportBtn, 'click', triggerGalleryReceiptPicker);
 
 onEl(receiptFileInput, 'change', async (e) => {
   const file = e.target.files && e.target.files[0];
