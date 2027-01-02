@@ -6245,7 +6245,7 @@ bindSingleTapAction(saveSmsParsedBtn, 'sms:save', async () => {
 });
 
 /* --- Feature 1: PhonePe Share Receipt Intake (Local OCR + Privacy Scrub + Guaranteed Cleanup) --- */
-const LOCAL_OCR_TIMEOUT_MS = 15000;
+const LOCAL_OCR_TIMEOUT_MS = 20000;
 
 function hasPendingSharedParam() {
   try {
@@ -6432,38 +6432,62 @@ function loadTesseractClient() {
   return _tesseractLoadPromise;
 }
 
+function yieldUiFrame() {
+  return new Promise((resolve) => {
+    if (typeof window.requestAnimationFrame === 'function') {
+      window.requestAnimationFrame(() => setTimeout(resolve, 0));
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+
 async function preprocessReceiptImageToCanvas(imageBlob) {
   let bitmap = null;
   try {
     if (typeof createImageBitmap !== 'function') return imageBlob;
     bitmap = await createImageBitmap(imageBlob);
-    const maxDim = 1400;
-    const scale = Math.min(1, maxDim / Math.max(bitmap.width || 1, bitmap.height || 1));
-    const w = Math.max(1, Math.round((bitmap.width || 1) * scale));
-    const h = Math.max(1, Math.round((bitmap.height || 1) * scale));
+    const srcW = bitmap.width || 1;
+    const srcH = bitmap.height || 1;
+    // Crop vertically to top 70% to skip footer/branding noise
+    const cropH = Math.max(1, Math.round(srcH * 0.7));
+    // Cap canvas width to 900px max (never upscale)
+    const scale = Math.min(1, 900 / srcW);
+    const dstW = Math.max(1, Math.round(srcW * scale));
+    const dstH = Math.max(1, Math.round(cropH * scale));
+
+    // Sample a single background corner pixel to detect dark-mode vs light-mode
+    let isDarkBg = false;
+    try {
+      const probeCanvas = document.createElement('canvas');
+      probeCanvas.width = 4;
+      probeCanvas.height = 4;
+      const probeCtx = probeCanvas.getContext('2d', { willReadFrequently: true });
+      if (probeCtx) {
+        probeCtx.drawImage(bitmap, 0, 0, Math.min(16, srcW), Math.min(16, srcH), 0, 0, 4, 4);
+        const px = probeCtx.getImageData(2, 2, 1, 1).data;
+        const lum = 0.299 * px[0] + 0.587 * px[1] + 0.114 * px[2];
+        isDarkBg = lum < 128;
+      }
+    } catch {
+      isDarkBg = false;
+    }
 
     const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    canvas.width = dstW;
+    canvas.height = dstH;
+    const ctx = canvas.getContext('2d');
     if (!ctx) return imageBlob;
 
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(bitmap, 0, 0, w, h);
+    ctx.fillRect(0, 0, dstW, dstH);
 
-    // Grayscale + mild contrast boost for crisp PhonePe/GPay/Paytm JPEG text
-    const imgData = ctx.getImageData(0, 0, w, h);
-    const d = imgData.data;
-    const contrast = 1.35;
-    for (let i = 0; i < d.length; i += 4) {
-      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-      const boosted = Math.max(0, Math.min(255, Math.round((lum - 128) * contrast + 128)));
-      d[i] = boosted;
-      d[i + 1] = boosted;
-      d[i + 2] = boosted;
-    }
-    ctx.putImageData(imgData, 0, 0);
+    // Native GPU/browser filter (zero JS pixel loops; invert only on dark-mode receipts)
+    ctx.filter = isDarkBg
+      ? 'invert(1) grayscale(1) contrast(1.2)'
+      : 'grayscale(1) contrast(1.2)';
+    ctx.drawImage(bitmap, 0, 0, srcW, cropH, 0, 0, dstW, dstH);
+    ctx.filter = 'none';
     return canvas;
   } catch {
     return imageBlob;
@@ -6480,6 +6504,12 @@ async function tryOnDeviceImageOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) 
   let bitmap = null;
   let settled = false;
 
+  const terminateWorkerSafely = async (w) => {
+    if (w && typeof w.terminate === 'function') {
+      try { await w.terminate(); } catch { /* ignore */ }
+    }
+  };
+
   const timeoutPromise = new Promise((resolve) => {
     timerId = setTimeout(() => {
       settled = true;
@@ -6488,6 +6518,10 @@ async function tryOnDeviceImageOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) 
   });
 
   const runOcr = async () => {
+    // Yield a frame so Shared Receipt Review modal paints smoothly before OCR starts
+    await yieldUiFrame();
+    if (settled) return { text: '', status: 'timeout' };
+
     // Fast native path if browser supports TextDetector
     if (typeof window.TextDetector === 'function' && typeof createImageBitmap === 'function') {
       try {
@@ -6518,8 +6552,12 @@ async function tryOnDeviceImageOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) 
     const prepped = await preprocessReceiptImageToCanvas(imageBlob);
     if (settled) return { text: '', status: 'timeout' };
 
-    worker = await Tesseract.createWorker('eng');
-    if (settled) return { text: '', status: 'timeout' };
+    const createdWorker = await Tesseract.createWorker('eng');
+    if (settled) {
+      await terminateWorkerSafely(createdWorker);
+      return { text: '', status: 'timeout' };
+    }
+    worker = createdWorker;
 
     const result = await worker.recognize(prepped);
     const rawText = result && result.data && typeof result.data.text === 'string'
@@ -6533,13 +6571,13 @@ async function tryOnDeviceImageOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) 
   } catch {
     return { text: '', status: 'error' };
   } finally {
+    settled = true;
     if (timerId !== null) clearTimeout(timerId);
     if (bitmap && typeof bitmap.close === 'function') {
       try { bitmap.close(); } catch { /* ignore */ }
     }
-    if (worker && typeof worker.terminate === 'function') {
-      try { await worker.terminate(); } catch { /* ignore */ }
-    }
+    await terminateWorkerSafely(worker);
+    worker = null;
   }
 }
 
@@ -6582,8 +6620,8 @@ function redactSensitiveReceiptText(rawText) {
  * Extracts ONLY the 4 allowlisted fields (name, price, time24, mode) from a shared payload.
  * Never retains raw text, image blobs, UTRs, UPI handles, phone numbers, or account numbers.
  */
-function extractFallbackReceiptPrice(scrubbedText) {
-  if (!scrubbedText) return null;
+function collectReceiptAmountCandidates(scrubbedText) {
+  if (!scrubbedText) return [];
   // Remove dates, times (e.g. 20:25, 06:30 PM), and parenthesized badge noise like (2)
   const cleaned = String(scrubbedText)
     .replace(/\b\d{1,2}[:.]\d{2}(?::\d{2})?\s*(?:am|pm)?\b/gi, ' ')
@@ -6591,8 +6629,19 @@ function extractFallbackReceiptPrice(scrubbedText) {
     .replace(/\b\d{1,2}[-\s](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[-\s,]+\d{2,4}\b/gi, ' ')
     .replace(/\(\s*\d{1,2}\s*\)/g, ' ');
 
-  const candidates = [];
-  const re = /(?:^|[\s:])(\d{1,6}(?:,\d{2,3})*(?:\.\d{1,2})?)(?=[\s.,;:/-]|$)/g;
+  const currencyCandidates = [];
+  const currRe = /(?:₹|rs\.?|inr)\s*(\d{1,6}(?:,\d{2,3})*(?:\.\d{1,2})?)/gi;
+  let cm;
+  while ((cm = currRe.exec(cleaned)) !== null) {
+    const rawNum = cm[1].replace(/,/g, '');
+    const val = parseStrictAmount(rawNum);
+    if (val !== null && val >= 1 && val <= 500000) {
+      currencyCandidates.push(val);
+    }
+  }
+
+  const standaloneCandidates = [];
+  const re = /(?:^|[\s:₹])(\d{1,6}(?:,\d{2,3})*(?:\.\d{1,2})?)(?=[\s.,;:/-]|$)/g;
   let m;
   while ((m = re.exec(cleaned)) !== null) {
     const rawNum = m[1].replace(/,/g, '');
@@ -6601,9 +6650,49 @@ function extractFallbackReceiptPrice(scrubbedText) {
     if (val === null || val < 1 || val > 500000) continue;
     // Ignore isolated single-digit noise unless it has decimals (e.g. 5.00)
     if (rawNum.length === 1 && !rawNum.includes('.')) continue;
-    candidates.push(val);
+    standaloneCandidates.push(val);
   }
-  return candidates.length > 0 ? candidates[0] : null;
+
+  return [...currencyCandidates, ...standaloneCandidates];
+}
+
+function resolveReceiptPriceWithRupeeMisreadGuard(primaryAmount, scrubbedText) {
+  const all = [];
+  if (primaryAmount !== null && primaryAmount !== undefined) {
+    all.push(primaryAmount);
+  }
+  const extra = collectReceiptAmountCandidates(scrubbedText);
+  for (const val of extra) {
+    all.push(val);
+  }
+  if (all.length === 0) return null;
+
+  // Duplicate-Amount '₹' -> '2' Check:
+  // If two candidates exist where one equals '2' + theOther (e.g. 234 and 34), prefer the shorter value (34).
+  const uniqueStrs = Array.from(new Set(all.map((v) => String(v))));
+  for (const shorter of uniqueStrs) {
+    if (uniqueStrs.includes(`2${shorter}`)) {
+      const parsedShorter = parseStrictAmount(shorter);
+      if (parsedShorter !== null) return parsedShorter;
+    }
+  }
+
+  // Prefer repeated amount across Paid to / Debited from sections if primary was missing
+  if (primaryAmount !== null && primaryAmount !== undefined) {
+    return primaryAmount;
+  }
+  const counts = new Map();
+  for (const v of all) {
+    counts.set(v, (counts.get(v) || 0) + 1);
+  }
+  for (const [v, cnt] of counts.entries()) {
+    if (cnt >= 2) return v;
+  }
+  return all[0];
+}
+
+function extractFallbackReceiptPrice(scrubbedText) {
+  return resolveReceiptPriceWithRupeeMisreadGuard(null, scrubbedText);
 }
 
 function cleanOcrMerchantName(rawCandidate, extractedPrice) {
@@ -6615,15 +6704,17 @@ function cleanOcrMerchantName(rawCandidate, extractedPrice) {
   // Strip leading OCR badge/icon artifacts like (2), [1], ✓, ✔, ®, ©, •, bullets, punctuation
   s = s.replace(/^(?:\s*(?:\(\s*\d{1,2}\s*\)|\[\s*\d{1,2}\s*\]|[✓✔✔•·®©™*#@|\-_+=<>~]+))+\s*/g, '');
 
-  // Strip boilerplate receipt phrases & everything after Payment Details / Transaction Successful
-  s = s.split(/\b(?:payment\s+details|transaction\s+successful|payment\s+successful|debited\s+from|powered\s+by|transfer\s+details|order\s+details|paid\s+using|utr|ref\s*no|transaction\s*id)\b/i)[0];
-  s = s.replace(/\b(?:paid\s+to|sent\s+to|transferred\s+to|to\s+vpa|upi\s+payment|upi)\b/gi, ' ');
+  // Strip boilerplate receipt phrases & everything after Payment Details / Transaction Successful / Completed
+  s = s.split(/\b(?:payment\s+details|transaction\s+successful|payment\s+successful|payment\s+completed|completed|successful|debited\s+from|powered\s+by|transfer\s+details|order\s+details|paid\s+using|utr|ref\s*no|transaction\s*id)\b/i)[0];
+  s = s.replace(/\b(?:paid\s+to|sent\s+to|payment\s+to|transferred\s+to|to\s+vpa|upi\s+payment|upi)\b/gi, ' ');
+  s = s.replace(/^\s*to\s+/i, '');
 
-  // Strip extracted price if it appears at the end or standalone inside the merchant string
+  // Strip extracted price (and any '2'+price misread twin) if it appears inside the merchant string
   if (extractedPrice !== null && extractedPrice !== undefined) {
     const pInt = String(Math.round(extractedPrice));
     const pExact = String(extractedPrice).replace('.', '\\.');
-    const priceRe = new RegExp(`(?:₹|rs\\.?|inr)?\\s*(?:${pExact}|${pInt}(?:\\.00)?)\\b`, 'gi');
+    const pMisread = `2${pInt}`;
+    const priceRe = new RegExp(`(?:₹|rs\\.?|inr)?\\s*(?:${pExact}|${pInt}(?:\\.00)?|${pMisread}(?:\\.00)?)\\b`, 'gi');
     s = s.replace(priceRe, ' ');
   }
 
@@ -6650,12 +6741,16 @@ function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
   const scrubbed = redactSensitiveReceiptText(rawCapped);
   const parsed = parseIndianSmsOrUpi(scrubbed);
 
-  const price =
-    parsed.amount !== null
-      ? parsed.amount
-      : extractFallbackReceiptPrice(scrubbed);
+  const price = resolveReceiptPriceWithRupeeMisreadGuard(parsed.amount, scrubbed);
 
-  const rawMerchantSource = parsed.merchant || scrubbed;
+  // Older PhonePe/GPay/Paytm receipt merchant fallback: Paid to / Sent to / Payment to / To
+  let rawMerchantSource = parsed.merchant;
+  if (!rawMerchantSource) {
+    const oldReceiptMatch = scrubbed.match(
+      /\b(?:paid\s+to|sent\s+to|payment\s+to|to)\s+([A-Za-z][A-Za-z0-9&'_.\-\s]{1,55})/i
+    );
+    rawMerchantSource = oldReceiptMatch && oldReceiptMatch[1] ? oldReceiptMatch[1] : scrubbed;
+  }
   const name = cleanOcrMerchantName(rawMerchantSource, price);
 
   const now24 = time12To24Hour(formatTime12Hour(new Date())) || '00:00';
