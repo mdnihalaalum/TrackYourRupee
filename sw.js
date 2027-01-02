@@ -1,13 +1,13 @@
 /**
- * TrackYourRupee Service Worker (tyr-v12.9.2)
+ * TrackYourRupee Service Worker (tyr-v12.9.3)
  * - Static shell assets (HTML/CSS/JS/Manifest/Icons): Cache-first with background refresh for fast cold load.
  * - Non-blocking install & activate: Resilient pre-cache and safe cleanup without blocking startup.
  * - Audio (.mp3) & HTTP Range (206) requests: Never intercepted so native playback works reliably.
  * - Web Share Target (POST /share-target): Validates same-origin, JPEG/PNG/WebP magic bytes &
  *   size (<= 10 MB), strictly awaits IndexedDB write BEFORE returning 303 to /?shared=1,
- *   and NEVER serves or saves /share-target or /?shared=1 in tyr-v12.9.2 caches.
+ *   and NEVER serves or saves /share-target or /?shared=1 in tyr-v12.9.3 caches.
  */
-const CACHE_NAME = 'tyr-v12.9.2.1';
+const CACHE_NAME = 'tyr-v12.9.3';
 const SHARE_DB_NAME = 'tyr-share-target-db';
 const SHARE_STORE_NAME = 'pending';
 const SHARE_RECORD_KEY = 'latest';
@@ -17,8 +17,8 @@ const MAX_SHARE_TEXT_LEN = 2000;
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=12.9.2',
-  './app.js?v=12.9.2',
+  './style.css?v=12.9.3',
+  './app.js?v=12.9.3',
   './manifest.json'
 ];
 
@@ -285,7 +285,7 @@ self.addEventListener('fetch', (event) => {
   const normalizedPath = url.pathname.endsWith('/') ? '/' : url.pathname;
   const isSharedNav = url.searchParams.has('shared');
 
-  // Never serve ?shared=1 from or save ?shared=1 into tyr-v12.9.2 cache;
+  // Never serve ?shared=1 from or save ?shared=1 into tyr-v12.9.3 cache;
   // fetch fresh app shell when online, falling back to cached /index.html only when offline.
   if (isSharedNav) {
     event.respondWith(

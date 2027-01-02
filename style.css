@@ -3637,9 +3637,22 @@
   }
   
   .app-meta-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 6px;
     font-size: 0.73rem;
+    line-height: 1.4;
     color: var(--text-muted);
     opacity: 0.88;
+  }
+
+  .app-meta-part {
+    white-space: nowrap;
+  }
+
+  .app-meta-sep {
+    opacity: 0.65;
   }
   
   #saveSmsParsedBtn:disabled {
@@ -3934,4 +3947,26 @@
   border-color: var(--accent-primary);
   background: var(--bg-elevated);
   box-shadow: var(--focus-ring);
+}
+
+/* ----------------------------------------------------------------------------
+   20. v12.9.3 — MOBILE-SAFE CREATED & LAST UPDATED DATE + TIME LAYOUT
+   ---------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  .app-meta-line {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    font-size: 0.71rem;
+    line-height: 1.38;
+  }
+
+  .app-meta-sep {
+    display: none;
+  }
+
+  .app-meta-part {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }

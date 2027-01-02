@@ -20,8 +20,8 @@
    ============================================================================ */
 const APP_META = Object.freeze({
   created: '2026-11-07',
-  updated: '2027-01-02',
-  version: 'tyr-v12.9.2'
+  updated: '2027-01-02T11:27',
+  version: 'tyr-v12.9.3'
 });
 
 const AppConfig = Object.freeze({
@@ -3809,10 +3809,19 @@ onEl(transactionList, 'click', handleTransactionListClick);
 onEl(recentList, 'click', handleTransactionListClick);
 
 function formatMetaDateReadable(iso) {
-  if (!isValidIsoDate(iso)) return iso || '';
-  const [y, m, d] = iso.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  if (typeof iso !== 'string') return '';
+  const trimmed = iso.trim();
+  const dtMatch = trimmed.match(/^(\d{4}-\d{2}-\d{2})[T\s](\d{2}:\d{2})(?::\d{2})?$/);
+  if (dtMatch) {
+    const datePart = dtMatch[1];
+    const timePart = dtMatch[2];
+    if (!isValidIsoDate(datePart)) return trimmed;
+    const dateStr = formatDateReadable(datePart);
+    const timeStr = time24To12Hour(timePart);
+    return timeStr ? `${dateStr}, ${timeStr}` : dateStr;
+  }
+  if (!isValidIsoDate(trimmed)) return trimmed;
+  return formatDateReadable(trimmed);
 }
 
 function getCsvMetaCommentLine() {
@@ -5870,13 +5879,29 @@ const saveSharedReceiptBtn = document.getElementById('saveSharedReceiptBtn');
 let activeReceiptObjectUrl = null;
 let lastParsedSmsTime12 = '';
 
-/* --- Feature 4: Render Created & Last Updated Metadata via textContent --- */
+/* --- Feature 4: Render Created & Last Updated Metadata via safe DOM nodes --- */
+function populateAppMetaElement(el, parts) {
+  if (!el) return;
+  clearEl(el);
+  parts.forEach((part, idx) => {
+    if (idx > 0) {
+      el.appendChild(
+        createEl('span', { cls: 'app-meta-sep', attrs: { 'aria-hidden': 'true' }, text: '·' })
+      );
+    }
+    el.appendChild(createEl('span', { cls: 'app-meta-part', text: part }));
+  });
+}
+
 function renderAppMetadata() {
   const createdStr = formatMetaDateReadable(APP_META.created);
   const updatedStr = formatMetaDateReadable(APP_META.updated);
-  const metaText = `Created ${createdStr} · Updated ${updatedStr}`;
-  if (footerAppMeta) footerAppMeta.textContent = metaText;
-  if (aboutAppMeta) aboutAppMeta.textContent = `${metaText} · ${APP_META.version}`;
+  const baseParts = [
+    `Created: ${createdStr}`,
+    `Last Updated: ${updatedStr}`
+  ];
+  populateAppMetaElement(footerAppMeta, baseParts);
+  populateAppMetaElement(aboutAppMeta, [...baseParts, APP_META.version]);
 }
 
 /* --- Feature 3: One-Tap Home "Export to Sheet" --- */
