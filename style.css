@@ -3883,4 +3883,23 @@
       display: none;
     }
   }
-  
+
+/* ----------------------------------------------------------------------------
+   18. v12.7 — IN-APP GALLERY RECEIPT IMPORT & SHARE TARGET ACTION ROW
+   ---------------------------------------------------------------------------- */
+.receipt-action-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.receipt-action-row .receipt-import-inline-btn,
+.receipt-action-row .receipt-sms-fallback-btn {
+  flex: 1 1 0;
+  touch-action: manipulation;
+}
+
+#openImportReceiptBtn {
+  touch-action: manipulation;
+}

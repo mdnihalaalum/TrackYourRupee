@@ -21,7 +21,7 @@
 const APP_META = Object.freeze({
   created: '2026-11-07',
   updated: '2027-01-02',
-  version: 'tyr-v12.7'
+  version: 'tyr-v12.8'
 });
 
 const AppConfig = Object.freeze({
@@ -6578,6 +6578,63 @@ function redactSensitiveReceiptText(rawText) {
  * Extracts ONLY the 4 allowlisted fields (name, price, time24, mode) from a shared payload.
  * Never retains raw text, image blobs, UTRs, UPI handles, phone numbers, or account numbers.
  */
+function extractFallbackReceiptPrice(scrubbedText) {
+  if (!scrubbedText) return null;
+  // Remove dates, times (e.g. 20:25, 06:30 PM), and parenthesized badge noise like (2)
+  const cleaned = String(scrubbedText)
+    .replace(/\b\d{1,2}[:.]\d{2}(?::\d{2})?\s*(?:am|pm)?\b/gi, ' ')
+    .replace(/\b(?:20\d{2}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{2,4})\b/g, ' ')
+    .replace(/\b\d{1,2}[-\s](?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[-\s,]+\d{2,4}\b/gi, ' ')
+    .replace(/\(\s*\d{1,2}\s*\)/g, ' ');
+
+  const candidates = [];
+  const re = /(?:^|[\s:])(\d{1,6}(?:,\d{2,3})*(?:\.\d{1,2})?)(?=[\s.,;:/-]|$)/g;
+  let m;
+  while ((m = re.exec(cleaned)) !== null) {
+    const rawNum = m[1].replace(/,/g, '');
+    if (/^20\d{2}$/.test(rawNum)) continue; // skip standalone year
+    const val = parseStrictAmount(rawNum);
+    if (val === null || val < 1 || val > 500000) continue;
+    // Ignore isolated single-digit noise unless it has decimals (e.g. 5.00)
+    if (rawNum.length === 1 && !rawNum.includes('.')) continue;
+    candidates.push(val);
+  }
+  return candidates.length > 0 ? candidates[0] : null;
+}
+
+function cleanOcrMerchantName(rawCandidate, extractedPrice) {
+  if (!rawCandidate) return '';
+  let s = String(rawCandidate)
+    .replace(AppConfig.CONTROL_BIDI_RE, ' ')
+    .replace(/[\r\n]+/g, ' ');
+
+  // Strip leading OCR badge/icon artifacts like (2), [1], ✓, ✔, ®, ©, •, bullets, punctuation
+  s = s.replace(/^(?:\s*(?:\(\s*\d{1,2}\s*\)|\[\s*\d{1,2}\s*\]|[✓✔✔•·®©™*#@|\-_+=<>~]+))+\s*/g, '');
+
+  // Strip boilerplate receipt phrases & everything after Payment Details / Transaction Successful
+  s = s.split(/\b(?:payment\s+details|transaction\s+successful|payment\s+successful|debited\s+from|powered\s+by|transfer\s+details|order\s+details|paid\s+using|utr|ref\s*no|transaction\s*id)\b/i)[0];
+  s = s.replace(/\b(?:paid\s+to|sent\s+to|transferred\s+to|to\s+vpa|upi\s+payment|upi)\b/gi, ' ');
+
+  // Strip extracted price if it appears at the end or standalone inside the merchant string
+  if (extractedPrice !== null && extractedPrice !== undefined) {
+    const pInt = String(Math.round(extractedPrice));
+    const pExact = String(extractedPrice).replace('.', '\\.');
+    const priceRe = new RegExp(`(?:₹|rs\\.?|inr)?\\s*(?:${pExact}|${pInt}(?:\\.00)?)\\b`, 'gi');
+    s = s.replace(priceRe, ' ');
+  }
+
+  // Strip residual dates/times, trailing single-letter OCR noise (e.g. "- P"), and punctuation
+  s = s
+    .replace(/\b\d{1,2}:\d{2}\s*(?:am|pm)?\b/gi, ' ')
+    .replace(/\(\s*\d{1,2}\s*\)/g, ' ')
+    .replace(/\s[-–—|]+\s*[A-Za-z0-9]?\s*$/g, ' ')
+    .replace(/^[✓✔•·®©™:\-\s/|.,;]+|[✓✔•·®©™:\-\s/|.,;]+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return sanitizeText(redactSensitiveReceiptText(s), 60);
+}
+
 function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
   const rawCapped = String(rawCombinedText ?? '').slice(0, MAX_SMS_INPUT_LEN);
   const isPhonePeOrUpi =
@@ -6589,8 +6646,14 @@ function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
   const scrubbed = redactSensitiveReceiptText(rawCapped);
   const parsed = parseIndianSmsOrUpi(scrubbed);
 
-  const name = sanitizeText(redactSensitiveReceiptText(parsed.merchant || ''), 60);
-  const price = parsed.amount !== null ? parsed.amount : null;
+  const price =
+    parsed.amount !== null
+      ? parsed.amount
+      : extractFallbackReceiptPrice(scrubbed);
+
+  const rawMerchantSource = parsed.merchant || scrubbed;
+  const name = cleanOcrMerchantName(rawMerchantSource, price);
+
   const now24 = time12To24Hour(formatTime12Hour(new Date())) || '00:00';
   const time24 = parsed.time12 ? time12To24Hour(parsed.time12) || now24 : now24;
   const mode = isUpiLite
@@ -6759,15 +6822,29 @@ async function openSharedReceiptModalWithPayload(payload) {
   }
 }
 
-async function checkAndHandleSharedTarget() {
-  if (!hasPendingSharedParam()) return;
+async function checkAndHandleSharedTarget(forceCheckDb = false) {
+  const hasQuery = hasPendingSharedParam();
+  if (!hasQuery && !forceCheckDb) return;
   try {
-    clearSharedQueryParam();
+    if (hasQuery) clearSharedQueryParam();
     const payload = await consumePendingSharePayload();
-    if (!payload) {
-      openSharedReceiptFallbackModal(
-        'Opened outside a Share Receipt session. Share from PhonePe or enter the 4 fields below.'
-      );
+    const hasBlobOrBuffer = Boolean(
+      payload &&
+        (payload.fileBuffer instanceof ArrayBuffer && payload.fileBuffer.byteLength > 0 ||
+         payload.fileBlob && Number(payload.fileBlob.size) > 0 ||
+         payload.fileRejectedReason)
+    );
+    const hasText = Boolean(
+      payload &&
+        [payload.title, payload.text, payload.url].some((s) => String(s || '').trim().length > 0)
+    );
+
+    if (!payload || (!hasBlobOrBuffer && !hasText)) {
+      if (hasQuery) {
+        openSharedReceiptFallbackModal(
+          'Opened outside a Share Receipt session. Share from PhonePe or enter the 4 fields below.'
+        );
+      }
       return;
     }
     await openSharedReceiptModalWithPayload(payload);
@@ -6776,7 +6853,9 @@ async function checkAndHandleSharedTarget() {
     revokeReceiptObjectUrl();
     await clearPendingSharePayload();
     applyTabUI('home', true);
-    showAppToast('Could not open shared receipt. Returned to Home.');
+    if (hasQuery) {
+      showAppToast('Could not open shared receipt. Returned to Home.');
+    }
   }
 }
 
@@ -6905,17 +6984,22 @@ function init() {
 
   updateDiagnosticsReadout();
 
+  // Capture Share Target query flag BEFORE history.replaceState strips query parameters
+  const launchedFromShareTarget = hasPendingSharedParam();
+
   // Clear any legacy saved tab so cold startup always begins on Home at (0, 0)
   safeRemoveItem(TAB_KEY);
   applyTabUI('home', true);
-  if (window.history && window.history.replaceState) {
+  if (!launchedFromShareTarget && window.history && window.history.replaceState) {
     window.history.replaceState({ tyrView: 'home', tyrModal: null }, '', window.location.pathname);
   }
 
-  if (safeGetItem(StorageService.WELCOME_SEEN_KEY) !== 'true') {
-    openModalWithFocus(welcomeModal, closeWelcomeBtn);
-  } else {
-    checkMonthlyBudgetPrompt();
+  if (!launchedFromShareTarget) {
+    if (safeGetItem(StorageService.WELCOME_SEEN_KEY) !== 'true') {
+      openModalWithFocus(welcomeModal, closeWelcomeBtn);
+    } else {
+      checkMonthlyBudgetPrompt();
+    }
   }
 
   if (StorageService.isDriveOptedIn()) {
@@ -6928,7 +7012,7 @@ function init() {
   syncSearchClearBtn();
   renderMoreList();
   renderAll();
-  checkAndHandleSharedTarget();
+  checkAndHandleSharedTarget(true);
   } catch (err) {
     Diagnostics.recordError('Init', err);
     applyTabUI('home', true);

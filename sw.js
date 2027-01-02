@@ -1,13 +1,13 @@
 /**
- * TrackYourRupee Service Worker (tyr-v12.7)
+ * TrackYourRupee Service Worker (tyr-v12.8)
  * - Static shell assets (HTML/CSS/JS/Manifest/Icons): Cache-first with background refresh for fast cold load.
  * - Non-blocking install & activate: Resilient pre-cache and safe cleanup without blocking startup.
  * - Audio (.mp3) & HTTP Range (206) requests: Never intercepted so native playback works reliably.
  * - Web Share Target (POST /share-target): Validates same-origin, JPEG/PNG/WebP magic bytes &
- *   size (<= 10 MB), stores transient payload privately in IndexedDB (NEVER in Cache Storage),
- *   and redirects 303 to /?shared=1.
+ *   size (<= 10 MB), strictly awaits IndexedDB write BEFORE returning 303 to /?shared=1,
+ *   and NEVER serves or saves /share-target or /?shared=1 in tyr-v12.8 caches.
  */
-const CACHE_NAME = 'tyr-v12.7';
+const CACHE_NAME = 'tyr-v12.8';
 const SHARE_DB_NAME = 'tyr-share-target-db';
 const SHARE_STORE_NAME = 'pending';
 const SHARE_RECORD_KEY = 'latest';
@@ -17,8 +17,8 @@ const MAX_SHARE_TEXT_LEN = 2000;
 const CORE_SHELL_ASSETS = [
   './',
   './index.html',
-  './style.css?v=12.7',
-  './app.js?v=12.7',
+  './style.css?v=12.8',
+  './app.js?v=12.8',
   './manifest.json'
 ];
 
@@ -125,11 +125,37 @@ async function savePendingSharePayload(payload) {
         db.close();
         reject(tx.error || new Error('IDB write failed'));
       };
+      tx.onabort = () => {
+        db.close();
+        reject(tx.error || new Error('IDB write aborted'));
+      };
     } catch (err) {
       db.close();
       reject(err);
     }
   });
+}
+
+function pickReceiptFileFromFormData(formData) {
+  const namedFiles =
+    typeof formData.getAll === 'function' ? formData.getAll('receipt') : [formData.get('receipt')];
+  const namedCandidate = namedFiles.find(
+    (item) => item && typeof item === 'object' && typeof item.arrayBuffer === 'function'
+  );
+  if (namedCandidate) return namedCandidate;
+
+  if (typeof formData.values === 'function') {
+    for (const val of formData.values()) {
+      if (val && typeof val === 'object' && typeof val.arrayBuffer === 'function') {
+        const mime = typeof val.type === 'string' ? val.type.toLowerCase() : '';
+        const name = typeof val.name === 'string' ? val.name.toLowerCase() : '';
+        if (mime.startsWith('image/') || /\.(jpe?g|png|webp)$/.test(name)) {
+          return val;
+        }
+      }
+    }
+  }
+  return null;
 }
 
 async function handleShareTarget(request) {
@@ -152,11 +178,7 @@ async function handleShareTarget(request) {
     payload.text = sanitizeShareField(formData.get('text'));
     payload.url = sanitizeShareField(formData.get('url'));
 
-    const allFiles =
-      typeof formData.getAll === 'function' ? formData.getAll('receipt') : [formData.get('receipt')];
-    const candidate =
-      allFiles.find((item) => item && typeof item === 'object' && typeof item.arrayBuffer === 'function') ||
-      null;
+    const candidate = pickReceiptFileFromFormData(formData);
 
     if (candidate) {
       const size = Number(candidate.size) || 0;
@@ -172,7 +194,7 @@ async function handleShareTarget(request) {
           payload.fileRejectedReason = 'type';
         } else {
           payload.fileBuffer = buf;
-          payload.fileBlob = null;
+          payload.fileBlob = new Blob([buf], { type: verifiedMime });
           payload.fileName = name;
           payload.fileType = verifiedMime;
           payload.fileSize = buf.byteLength || size;
@@ -180,6 +202,7 @@ async function handleShareTarget(request) {
       }
     }
 
+    // Strictly await IndexedDB write BEFORE returning 303 redirect
     await savePendingSharePayload(payload);
   } catch {
     // Redirect cleanly to app shell even if formData or IndexedDB fails
@@ -262,13 +285,14 @@ self.addEventListener('fetch', (event) => {
   const normalizedPath = url.pathname.endsWith('/') ? '/' : url.pathname;
   const isSharedNav = url.searchParams.has('shared');
 
-  // For /?shared=1 navigations: serve cached app shell immediately, NEVER cache ?shared=1 URL
-  if (isSharedNav && request.mode === 'navigate') {
+  // Never serve ?shared=1 from or save ?shared=1 into tyr-v12.8 cache;
+  // fetch fresh app shell when online, falling back to cached /index.html only when offline.
+  if (isSharedNav) {
     event.respondWith(
-      caches.open(CACHE_NAME).then((cache) =>
-        cache
-          .match('/index.html')
-          .then((cached) => cached || cache.match('/') || fetch(new Request('/index.html')))
+      fetch(new Request('/index.html', { cache: 'no-store' })).catch(() =>
+        caches.open(CACHE_NAME).then((cache) =>
+          cache.match('/index.html').then((cached) => cached || cache.match('/'))
+        )
       )
     );
     return;
