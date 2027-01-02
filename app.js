@@ -21,7 +21,7 @@
 const APP_META = Object.freeze({
   created: '2026-11-07',
   updated: '2027-01-02',
-  version: 'tyr-v12.8'
+  version: 'tyr-v12.9'
 });
 
 const AppConfig = Object.freeze({
@@ -1736,12 +1736,14 @@ function populateCategorySelects() {
   const scCategory = document.getElementById('scCategory');
   const recCategory = document.getElementById('recCategory');
   const smsParsedCatSel = document.getElementById('smsParsedCategory');
+  const sharedReceiptCatSel = document.getElementById('sharedReceiptCategory');
   const formSelects = [
     categoryInput,
     editTxCategory,
     scCategory,
     recCategory,
-    smsParsedCatSel
+    smsParsedCatSel,
+    sharedReceiptCatSel
   ].filter(Boolean);
 
   formSelects.forEach((sel) => {
@@ -5843,6 +5845,8 @@ const sharedReceiptName = document.getElementById('sharedReceiptName');
 const sharedReceiptPrice = document.getElementById('sharedReceiptPrice');
 const sharedReceiptTime = document.getElementById('sharedReceiptTime');
 const sharedReceiptMode = document.getElementById('sharedReceiptMode');
+const sharedReceiptCategory = document.getElementById('sharedReceiptCategory');
+const sharedReceiptNote = document.getElementById('sharedReceiptNote');
 const saveSharedReceiptBtn = document.getElementById('saveSharedReceiptBtn');
 
 let activeReceiptObjectUrl = null;
@@ -6682,6 +6686,8 @@ function closeSharedReceiptModal() {
     if (sharedReceiptName) sharedReceiptName.value = '';
     if (sharedReceiptPrice) sharedReceiptPrice.value = '';
     if (sharedReceiptTime) sharedReceiptTime.value = '';
+    if (sharedReceiptCategory) sharedReceiptCategory.value = CATEGORIES[0].value;
+    if (sharedReceiptNote) sharedReceiptNote.value = '';
     setParseNotice(sharedReceiptNotice, '');
     closeModal(sharedReceiptModal);
   } finally {
@@ -6701,12 +6707,16 @@ function openSharedReceiptFallbackModal(message) {
     sharedReceiptTime.value = time12To24Hour(formatTime12Hour(new Date())) || '';
   }
   if (sharedReceiptMode) sharedReceiptMode.value = 'Bank Account';
+  if (sharedReceiptCategory) sharedReceiptCategory.value = CATEGORIES[0].value;
+  if (sharedReceiptNote) sharedReceiptNote.value = '';
   setParseNotice(
     sharedReceiptNotice,
     message || 'No active share payload found. Use Share Receipt from PhonePe, or enter Name, Price, Time & Mode below.',
     'is-warn'
   );
   openModalWithFocus(sharedReceiptModal, sharedReceiptName);
+  const fallbackModalBody = sharedReceiptModal.querySelector('.modal-body');
+  if (fallbackModalBody) fallbackModalBody.scrollTop = 0;
 }
 
 async function openSharedReceiptModalWithPayload(payload) {
@@ -6753,7 +6763,11 @@ async function openSharedReceiptModalWithPayload(payload) {
     const now24 = time12To24Hour(formatTime12Hour(new Date())) || '';
     if (sharedReceiptTime && !sharedReceiptTime.value) sharedReceiptTime.value = now24;
     if (sharedReceiptMode) sharedReceiptMode.value = 'Bank Account';
+    if (sharedReceiptCategory) sharedReceiptCategory.value = CATEGORIES[0].value;
+    if (sharedReceiptNote) sharedReceiptNote.value = '';
     openModalWithFocus(sharedReceiptModal, sharedReceiptPrice);
+    const receiptModalBody = sharedReceiptModal.querySelector('.modal-body');
+    if (receiptModalBody) receiptModalBody.scrollTop = 0;
 
     if (validBlob && !transientText) {
       setReceiptOcrStatus('Reading receipt locally...', false);
@@ -6776,6 +6790,12 @@ async function openSharedReceiptModalWithPayload(payload) {
     }
     if (sharedReceiptTime) sharedReceiptTime.value = fields.time24;
     if (sharedReceiptMode) sharedReceiptMode.value = fields.mode;
+    if (sharedReceiptCategory) {
+      const inferredCat = inferCategoryFromMerchant(fields.name);
+      sharedReceiptCategory.value = VALID_CATEGORIES.has(inferredCat) ? inferredCat : CATEGORIES[0].value;
+    }
+    if (sharedReceiptNote) sharedReceiptNote.value = '';
+    if (receiptModalBody) receiptModalBody.scrollTop = 0;
 
     if (!rejectedReason) {
       if (fields.isCreditWarning) {
@@ -6938,14 +6958,24 @@ bindSingleTapAction(saveSharedReceiptBtn, 'receipt:save', async () => {
       sharedReceiptMode && VALID_MODES.has(sharedReceiptMode.value)
         ? sharedReceiptMode.value
         : 'Bank Account';
-    const inferredCategory = inferCategoryFromMerchant(cleanName);
+    const selectedCategory =
+      sharedReceiptCategory && VALID_CATEGORIES.has(sharedReceiptCategory.value)
+        ? sharedReceiptCategory.value
+        : inferCategoryFromMerchant(cleanName);
+    const cleanUserNote = sanitizeText(sharedReceiptNote ? sharedReceiptNote.value : '', 60);
+    const combinedNote = sanitizeText(
+      cleanName && cleanUserNote
+        ? `${cleanName} — ${cleanUserNote}`
+        : cleanUserNote || cleanName,
+      60
+    );
 
     saved = await commitParsedExpenseEntry({
       amount: sharedReceiptPrice ? sharedReceiptPrice.value : '',
-      category: VALID_CATEGORIES.has(inferredCategory) ? inferredCategory : 'Other',
+      category: VALID_CATEGORIES.has(selectedCategory) ? selectedCategory : 'Other',
       mode,
       date: getTodayISO(),
-      note: cleanName,
+      note: combinedNote,
       time12
     });
   } catch (err) {

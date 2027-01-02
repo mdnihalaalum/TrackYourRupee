@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=12.8" />
+  <link rel="stylesheet" href="style.css?v=12.9" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
@@ -600,13 +600,30 @@
               <input type="time" id="sharedReceiptTime" step="60" aria-label="Transaction time" required />
             </div>
           </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label for="sharedReceiptMode">Mode</label>
+              <select id="sharedReceiptMode" required>
+                <option value="Bank Account">UPI &bull; Bank</option>
+                <option value="UPI Lite">UPI &bull; Lite</option>
+                <option value="Cash">Cash</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="sharedReceiptCategory">Category</label>
+              <select id="sharedReceiptCategory" required>
+                <option value="Food">Food</option>
+                <option value="Travel">Travel</option>
+                <option value="Room/Hostel">Room / Hostel</option>
+                <option value="Study">Study</option>
+                <option value="Shopping">Shopping</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
           <div class="form-group">
-            <label for="sharedReceiptMode">Mode</label>
-            <select id="sharedReceiptMode" required>
-              <option value="Bank Account">UPI &bull; Bank</option>
-              <option value="UPI Lite">UPI &bull; Lite</option>
-              <option value="Cash">Cash</option>
-            </select>
+            <label for="sharedReceiptNote">Note</label>
+            <input type="text" id="sharedReceiptNote" maxlength="60" placeholder="Add a note (optional)" enterkeyhint="done" />
           </div>
         </form>
       </div>
@@ -759,11 +776,14 @@
       </div>
     </header>
 
-    <!-- Scrolling Notice Bar -->
+    <!-- Slim Reusable Announcement Ticker -->
+    <!-- ANNOUNCEMENT_MSG -->
     <div class="notice-bar" id="shareReceiptNoticeBar" role="status" aria-live="off">
       <div class="notice-marquee-track">
-        <span class="notice-marquee-item">--Happy New Year 2027--</span>
-        <span class="notice-marquee-item" aria-hidden="true">--Happy New Year 2027--</span>
+        <span class="notice-marquee-item">Happy New Year 2027 &mdash; TrackYourRupee &middot; Smart local-first spending</span>
+        <span class="notice-marquee-item" aria-hidden="true">Happy New Year 2027 &mdash; TrackYourRupee &middot; Smart local-first spending</span>
+        <span class="notice-marquee-item" aria-hidden="true">Happy New Year 2027 &mdash; TrackYourRupee &middot; Smart local-first spending</span>
+        <span class="notice-marquee-item" aria-hidden="true">Happy New Year 2027 &mdash; TrackYourRupee &middot; Smart local-first spending</span>
       </div>
     </div>
 
@@ -1184,6 +1204,6 @@
     <button type="button" class="toast-undo-btn hidden" id="mobileToastUndoBtn">Undo</button>
   </div>
 
-  <script src="app.js?v=12.8"></script>
+  <script src="app.js?v=12.9"></script>
 </body>
 </html>
