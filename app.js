@@ -210,20 +210,18 @@ function onEl(el, eventName, handler, options) {
   }
 }
 
-/* Single-tap keypad-safe action binder (pointerdown + 350ms per-action lock) */
+/* Single-tap keypad-safe action binder (acts on click, 350ms per-action lock) */
 const _singleTapActionLocks = new Map();
 
 function bindSingleTapAction(el, actionKey, handler, lockMs = 350) {
   if (!el || typeof el.addEventListener !== 'function' || typeof handler !== 'function') return;
-  const run = (e) => {
+  // Keeps the keyboard open until the tap completes, so the button does not move under the finger
+  el.addEventListener('pointerdown', (e) => {
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+  el.addEventListener('click', (e) => {
     if (el.disabled) return;
-    if (e && e.type === 'pointerdown') {
-      if (e.button !== undefined && e.button !== 0) return;
-      if (e.cancelable) e.preventDefault();
-    } else if (e && e.type === 'click' && e.detail > 0) {
-      e.preventDefault(); // already handled on pointerdown
-      return;
-    }
+    e.preventDefault();
     const now = Date.now();
     const last = _singleTapActionLocks.get(actionKey) || 0;
     if (now - last < lockMs) return;
@@ -238,9 +236,7 @@ function bindSingleTapAction(el, actionKey, handler, lockMs = 350) {
       active.blur();
     }
     handler(e);
-  };
-  el.addEventListener('pointerdown', run, { passive: false });
-  el.addEventListener('click', run);
+  });
 }
 
 /* ============================================================================
@@ -4568,10 +4564,7 @@ onEl(addNewShortcutModalBtn, 'click', startCreateShortcut);
 onEl(closeShortcutsBtn, 'click', () => closeShortcutsModal(false));
 onEl(closeShortcutsFooterBtn, 'click', () => closeShortcutsModal(false));
 
-/* Immediate 1-tap commit on pointerdown / touchstart before input blur shifts layout */
-onEl(confirmQuickLogBtn, 'pointerdown', handleQuickLogConfirmAction, { passive: false });
-onEl(confirmQuickLogBtn, 'touchstart', handleQuickLogConfirmAction, { passive: false });
-onEl(confirmQuickLogBtn, 'click', handleQuickLogConfirmAction);
+bindSingleTapAction(confirmQuickLogBtn, 'shortcut:confirm', handleQuickLogConfirmAction);
 
 bindSingleTapAction(cancelQuickLogBtn, 'shortcut:cancelQuick', () => {
   pendingQuickLogShortcut = null;
@@ -6578,34 +6571,72 @@ function findInkRuns(image) {
   return { runs, ink };
 }
 
+const GLYPH_COLS = 20;
+const GLYPH_ROWS = 28;
+let glyphTemplates = null;
+
+/* Shrinks one inked glyph to a fixed grid so shapes of any size can be compared. */
+function glyphGrid(run, ink) {
+  const w = run.x1 - run.x0;
+  const h = run.y1 - run.y0;
+  const grid = new Float32Array(GLYPH_COLS * GLYPH_ROWS);
+  for (let row = 0; row < GLYPH_ROWS; row++) {
+    for (let col = 0; col < GLYPH_COLS; col++) {
+      let hit = 0;
+      for (let sy = 0; sy < 3; sy++) {
+        for (let sx = 0; sx < 3; sx++) {
+          const x = run.x0 + Math.floor(((col + (sx + 0.5) / 3) / GLYPH_COLS) * w);
+          const y = run.y0 + Math.floor(((row + (sy + 0.5) / 3) / GLYPH_ROWS) * h);
+          if (ink(x, y)) hit++;
+        }
+      }
+      grid[row * GLYPH_COLS + col] = hit / 9;
+    }
+  }
+  return { grid, ratio: w / h };
+}
+
+function getGlyphTemplates() {
+  if (glyphTemplates) return glyphTemplates;
+  const canvas = document.createElement('canvas');
+  canvas.width = 160;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  const list = [];
+  for (const family of ['sans-serif', 'Roboto', 'Inter', 'Arial']) {
+    for (const weight of [400, 700]) {
+      for (const char of '₹0123456789') {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, 160, 160);
+        ctx.fillStyle = '#000000';
+        ctx.font = `${weight} 96px ${family}, sans-serif`;
+        ctx.fillText(char, 30, 120);
+        const found = findInkRuns(ctx.getImageData(0, 0, 160, 160));
+        if (!found || !found.runs.length) continue;
+        list.push({ char, ...glyphGrid(found.runs[0], found.ink) });
+      }
+    }
+  }
+  glyphTemplates = list;
+  return list;
+}
+
+/* True when the glyph looks more like a rupee sign than like any digit. */
 function isRupeeShape(run, ink) {
   const w = run.x1 - run.x0;
   const h = run.y1 - run.y0;
-  if (w < 6 || h < 12 || w > h * 1.1) return false;
-  const rowStats = (from, to) => {
-    let widest = 0;
-    let sumX = 0;
-    let count = 0;
-    for (let y = run.y0 + Math.floor(h * from); y < run.y0 + Math.ceil(h * to); y++) {
-      let n = 0;
-      for (let x = run.x0; x < run.x1; x++) {
-        if (ink(x, y)) {
-          n++;
-          sumX += (x - run.x0 + 0.5) / w;
-          count++;
-        }
-      }
-      widest = Math.max(widest, n / w);
-    }
-    return { widest, centre: count ? sumX / count : 0 };
-  };
-  const bottom = rowStats(0.88, 1);
-  return (
-    rowStats(0, 0.12).widest >= 0.75 &&
-    rowStats(0.18, 0.45).widest >= 0.65 &&
-    bottom.widest <= 0.6 &&
-    bottom.centre > 0.55
-  );
+  if (w < 5 || h < 12 || w > h * 1.1) return false;
+  const glyph = glyphGrid(run, ink);
+  let rupee = 0;
+  let digit = 0;
+  for (const t of getGlyphTemplates()) {
+    let diff = 0;
+    for (let i = 0; i < glyph.grid.length; i++) diff += Math.abs(glyph.grid[i] - t.grid[i]);
+    const score = 1 - diff / glyph.grid.length - 0.25 * Math.abs(glyph.ratio - t.ratio);
+    if (t.char === '₹') rupee = Math.max(rupee, score);
+    else digit = Math.max(digit, score);
+  }
+  return rupee > digit + 0.015;
 }
 
 /* Rewrites only amount-like words whose first glyph really is a rupee sign. */
@@ -6623,6 +6654,9 @@ function restoreRupeeSigns(data, source) {
       const at = raw ? text.indexOf(raw, cursor) : -1;
       if (at < 0) continue;
       if (!/^[^\d\s]?\d[\d,]*(?:\.\d{1,2})?$/.test(raw) || !word.bbox) continue;
+      const lineEnd = text.indexOf('\n', at);
+      const line = text.slice(text.lastIndexOf('\n', at) + 1, lineEnd < 0 ? text.length : lineEnd);
+      if (RECEIPT_DATE_LINE_RE.test(line)) continue;
       const { x0, y0, x1, y1 } = word.bbox;
       if (x1 <= x0 || y1 <= y0) continue;
       const found = findInkRuns(ctx.getImageData(x0, y0, x1 - x0, y1 - y0));
@@ -6633,7 +6667,7 @@ function restoreRupeeSigns(data, source) {
       const chars = raw.replace(/[.,]/g, '').length;
       let fixed = '';
       if (tall === chars + 1) fixed = `₹${raw}`;
-      else if ((tall === chars && raw[0] !== '1') || !/^\d/.test(raw)) fixed = `₹${raw.slice(1)}`;
+      else if (tall === chars || !/^\d/.test(raw)) fixed = `₹${raw.slice(1)}`;
       else continue;
 
       out += text.slice(cursor, at) + fixed;
@@ -6643,6 +6677,43 @@ function restoreRupeeSigns(data, source) {
   } catch {
     return text;
   }
+}
+
+const RECEIPT_DATE_LINE_RE =
+  /\b\d{1,2}:\d{2}\b|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\b[\s.,'-]*\d|\d\s*(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\b/i;
+
+function stripReceiptDates(text) {
+  const month = '(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*';
+  return String(text || '')
+    .replace(new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?[\\s./,'-]*${month}\\b[\\s./,'-]*(?:₹\\s*)?(?:\\d{4}|\\d{2}(?![\\d,.]))?`, 'gi'), ' ')
+    .replace(new RegExp(`\\b${month}\\s+\\d{1,2}(?:st|nd|rd|th)?\\b[\\s,']*(?:₹\\s*)?(?:20\\d{2})?`, 'gi'), ' ')
+    .replace(/\b\d{1,2}[-/.]\d{1,2}[-/.](?:20)?\d{2}\b/g, ' ')
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?/gi, ' ');
+}
+
+function firstThreeWords(name) {
+  return String(name || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 3)
+    .join(' ')
+    .replace(/\s+(?:via|at|on|from|using|for)$/i, '');
+}
+
+/* The payee is on, or just below, the "Paid to" line. */
+function extractPayeeLine(rawText) {
+  const lines = String(rawText || '').split(/\n+/);
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(/^\W{0,3}(?:paid\s+to|sent\s+to|payment\s+to|transferred\s+to|to\s*:)\s*(.*)$/i);
+    if (!match) continue;
+    for (const candidate of [match[1], lines[i + 1], lines[i + 2]]) {
+      const cleaned = redactSensitiveReceiptText(candidate || '')
+        .replace(/(?:(?:₹|\brs\.?|\binr)\s*[\d,]+(?:\.\d+)?|\s\S?\d[\d,]*(?:\.\d+)?)\s*$/i, '')
+        .trim();
+      if (/[A-Za-z]{2}/.test(cleaned)) return cleaned;
+    }
+  }
+  return '';
 }
 
 /* UPI Lite versus bank account. Ignores "Try UPI Lite" style adverts. */
@@ -6905,7 +6976,11 @@ function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
   const scrubbed = redactSensitiveReceiptText(rawCapped);
   const parsed = parseIndianSmsOrUpi(scrubbed);
 
-  const price = resolveReceiptPriceWithRupeeMisreadGuard(parsed.amount, scrubbed);
+  const moneyText = stripReceiptDates(scrubbed);
+  const price = resolveReceiptPriceWithRupeeMisreadGuard(
+    parseIndianSmsOrUpi(moneyText).amount,
+    moneyText
+  );
 
   // Older PhonePe/GPay/Paytm receipt merchant fallback: Paid to / Sent to / Payment to / To
   let rawMerchantSource = parsed.merchant;
@@ -6913,9 +6988,11 @@ function extractAllowlistedReceiptFields(rawCombinedText, hasUpiHint = false) {
     const oldReceiptMatch = scrubbed.match(
       /\b(?:paid\s+to|sent\s+to|payment\s+to|to)\s+([A-Za-z][A-Za-z0-9&'_.\-\s]{1,55})/i
     );
-    rawMerchantSource = oldReceiptMatch && oldReceiptMatch[1] ? oldReceiptMatch[1] : scrubbed;
+    rawMerchantSource = oldReceiptMatch && oldReceiptMatch[1] ? oldReceiptMatch[1] : '';
   }
-  const name = cleanOcrMerchantName(rawMerchantSource, price);
+  const name = firstThreeWords(
+    cleanOcrMerchantName(extractPayeeLine(rawCapped) || rawMerchantSource, price)
+  );
 
   const now24 = time12To24Hour(formatTime12Hour(new Date())) || '00:00';
   const time24 = parsed.time12 ? time12To24Hour(parsed.time12) || now24 : now24;

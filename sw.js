@@ -7,7 +7,7 @@
  *   size (<= 10 MB), strictly awaits IndexedDB write BEFORE returning 303 to /?shared=1,
  *   and NEVER serves or saves /share-target or /?shared=1 in tyr-v12.9.2 caches.
  */
-const CACHE_NAME = 'tyr-v12.9.2';
+const CACHE_NAME = 'tyr-v12.9.2.1';
 const SHARE_DB_NAME = 'tyr-share-target-db';
 const SHARE_STORE_NAME = 'pending';
 const SHARE_RECORD_KEY = 'latest';
