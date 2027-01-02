@@ -20,8 +20,8 @@
    ============================================================================ */
 const APP_META = Object.freeze({
   created: '2026-11-07',
-  updated: '2027-01-01',
-  version: 'tyr-v12.5'
+  updated: '2027-01-02',
+  version: 'tyr-v12.7'
 });
 
 const AppConfig = Object.freeze({
@@ -5833,6 +5833,9 @@ const sharedReceiptPreviewWrap = document.getElementById('sharedReceiptPreviewWr
 const sharedReceiptPreviewImg = document.getElementById('sharedReceiptPreviewImg');
 const sharedReceiptFileMeta = document.getElementById('sharedReceiptFileMeta');
 const sharedReceiptOcrStatus = document.getElementById('sharedReceiptOcrStatus');
+const receiptFileInput = document.getElementById('receiptFileInput');
+const openImportReceiptBtn = document.getElementById('openImportReceiptBtn');
+const sharedReceiptImportBtn = document.getElementById('sharedReceiptImportBtn');
 const sharedReceiptFallbackSmsBtn = document.getElementById('sharedReceiptFallbackSmsBtn');
 const sharedReceiptQuickAmounts = document.getElementById('sharedReceiptQuickAmounts');
 const sharedReceiptForm = document.getElementById('sharedReceiptForm');
@@ -6238,7 +6241,7 @@ bindSingleTapAction(saveSmsParsedBtn, 'sms:save', async () => {
 });
 
 /* --- Feature 1: PhonePe Share Receipt Intake (Local OCR + Privacy Scrub + Guaranteed Cleanup) --- */
-const LOCAL_OCR_TIMEOUT_MS = 4500;
+const LOCAL_OCR_TIMEOUT_MS = 15000;
 
 function hasPendingSharedParam() {
   try {
@@ -6396,33 +6399,142 @@ async function consumePendingSharePayload() {
   }
 }
 
-async function tryOnDeviceImageOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) {
-  let timerId = null;
+let _tesseractLoadPromise = null;
+
+function loadTesseractClient() {
+  if (typeof window.Tesseract !== 'undefined' && window.Tesseract && typeof window.Tesseract.createWorker === 'function') {
+    return Promise.resolve(window.Tesseract);
+  }
+  if (_tesseractLoadPromise) return _tesseractLoadPromise;
+  _tesseractLoadPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    script.async = true;
+    script.crossOrigin = 'anonymous';
+    script.onload = () => {
+      if (window.Tesseract && typeof window.Tesseract.createWorker === 'function') {
+        resolve(window.Tesseract);
+      } else {
+        _tesseractLoadPromise = null;
+        reject(new Error('Tesseract unavailable after load'));
+      }
+    };
+    script.onerror = () => {
+      _tesseractLoadPromise = null;
+      reject(new Error('Failed to load local OCR engine'));
+    };
+    document.head.appendChild(script);
+  });
+  return _tesseractLoadPromise;
+}
+
+async function preprocessReceiptImageToCanvas(imageBlob) {
   let bitmap = null;
   try {
-    if (typeof window.TextDetector !== 'function' || typeof createImageBitmap !== 'function') {
-      return { text: '', status: 'unsupported' };
-    }
-    const detector = new window.TextDetector();
+    if (typeof createImageBitmap !== 'function') return imageBlob;
     bitmap = await createImageBitmap(imageBlob);
-    const ocrPromise = detector.detect(bitmap).then((blocks) => {
-      if (!Array.isArray(blocks) || blocks.length === 0) return { text: '', status: 'empty' };
-      const joined = blocks
-        .map((b) => (b && typeof b.rawValue === 'string' ? b.rawValue : ''))
-        .join(' ')
-        .slice(0, MAX_SMS_INPUT_LEN);
-      return { text: joined, status: joined.trim() ? 'ok' : 'empty' };
-    });
-    const timeoutPromise = new Promise((resolve) => {
-      timerId = setTimeout(() => resolve({ text: '', status: 'timeout' }), timeoutMs);
-    });
-    return await Promise.race([ocrPromise, timeoutPromise]);
+    const maxDim = 1400;
+    const scale = Math.min(1, maxDim / Math.max(bitmap.width || 1, bitmap.height || 1));
+    const w = Math.max(1, Math.round((bitmap.width || 1) * scale));
+    const h = Math.max(1, Math.round((bitmap.height || 1) * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return imageBlob;
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bitmap, 0, 0, w, h);
+
+    // Grayscale + mild contrast boost for crisp PhonePe/GPay/Paytm JPEG text
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    const contrast = 1.35;
+    for (let i = 0; i < d.length; i += 4) {
+      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const boosted = Math.max(0, Math.min(255, Math.round((lum - 128) * contrast + 128)));
+      d[i] = boosted;
+      d[i + 1] = boosted;
+      d[i + 2] = boosted;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    return canvas;
+  } catch {
+    return imageBlob;
+  } finally {
+    if (bitmap && typeof bitmap.close === 'function') {
+      try { bitmap.close(); } catch { /* ignore */ }
+    }
+  }
+}
+
+async function tryOnDeviceImageOcr(imageBlob, timeoutMs = LOCAL_OCR_TIMEOUT_MS) {
+  let timerId = null;
+  let worker = null;
+  let bitmap = null;
+  let settled = false;
+
+  const timeoutPromise = new Promise((resolve) => {
+    timerId = setTimeout(() => {
+      settled = true;
+      resolve({ text: '', status: 'timeout' });
+    }, timeoutMs);
+  });
+
+  const runOcr = async () => {
+    // Fast native path if browser supports TextDetector
+    if (typeof window.TextDetector === 'function' && typeof createImageBitmap === 'function') {
+      try {
+        const detector = new window.TextDetector();
+        bitmap = await createImageBitmap(imageBlob);
+        const blocks = await detector.detect(bitmap);
+        if (Array.isArray(blocks) && blocks.length > 0) {
+          const joined = blocks
+            .map((b) => (b && typeof b.rawValue === 'string' ? b.rawValue : ''))
+            .join(' ')
+            .slice(0, MAX_SMS_INPUT_LEN);
+          if (joined.trim()) return { text: joined, status: 'ok' };
+        }
+      } catch {
+        /* fall through to Tesseract.js */
+      } finally {
+        if (bitmap && typeof bitmap.close === 'function') {
+          try { bitmap.close(); } catch { /* ignore */ }
+          bitmap = null;
+        }
+      }
+    }
+
+    // Client-side Tesseract.js WASM OCR (zero server/cloud uploads)
+    const Tesseract = await loadTesseractClient();
+    if (settled) return { text: '', status: 'timeout' };
+
+    const prepped = await preprocessReceiptImageToCanvas(imageBlob);
+    if (settled) return { text: '', status: 'timeout' };
+
+    worker = await Tesseract.createWorker('eng');
+    if (settled) return { text: '', status: 'timeout' };
+
+    const result = await worker.recognize(prepped);
+    const rawText = result && result.data && typeof result.data.text === 'string'
+      ? result.data.text.slice(0, MAX_SMS_INPUT_LEN)
+      : '';
+    return { text: rawText, status: rawText.trim() ? 'ok' : 'empty' };
+  };
+
+  try {
+    return await Promise.race([runOcr(), timeoutPromise]);
   } catch {
     return { text: '', status: 'error' };
   } finally {
     if (timerId !== null) clearTimeout(timerId);
     if (bitmap && typeof bitmap.close === 'function') {
       try { bitmap.close(); } catch { /* ignore */ }
+    }
+    if (worker && typeof worker.terminate === 'function') {
+      try { await worker.terminate(); } catch { /* ignore */ }
     }
   }
 }
@@ -6581,17 +6693,14 @@ async function openSharedReceiptModalWithPayload(payload) {
     openModalWithFocus(sharedReceiptModal, sharedReceiptPrice);
 
     if (validBlob && !transientText) {
-      setReceiptOcrStatus('Scanning receipt locally (no upload)...', false);
+      setReceiptOcrStatus('Reading receipt locally...', false);
       ocrOutcome = await tryOnDeviceImageOcr(validBlob, LOCAL_OCR_TIMEOUT_MS);
       if (ocrOutcome.status === 'ok' && ocrOutcome.text) {
         transientText = ocrOutcome.text;
-        setReceiptOcrStatus('Local scan complete — sensitive IDs scrubbed.', false);
+        setReceiptOcrStatus('Fields detected — sensitive IDs scrubbed.', false);
         if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.add('hidden');
-      } else if (ocrOutcome.status === 'timeout') {
-        setReceiptOcrStatus('Local scan timed out — tap a quick price, enter below, or paste SMS.', true);
-        if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.remove('hidden');
       } else {
-        setReceiptOcrStatus('On-device OCR unavailable on this browser — use quick price or paste SMS.', true);
+        setReceiptOcrStatus('Could not read receipt — enter manually', true);
         if (sharedReceiptFallbackSmsBtn) sharedReceiptFallbackSmsBtn.classList.remove('hidden');
       }
     }
@@ -6673,6 +6782,51 @@ async function checkAndHandleSharedTarget() {
 
 bindSingleTapAction(closeSharedReceiptBtn, 'receipt:close', closeSharedReceiptModal);
 bindSingleTapAction(cancelSharedReceiptBtn, 'receipt:cancel', closeSharedReceiptModal);
+function triggerGalleryReceiptPicker() {
+  if (!receiptFileInput) return;
+  receiptFileInput.value = '';
+  receiptFileInput.click();
+}
+
+bindSingleTapAction(openImportReceiptBtn, 'receipt:importGallery', triggerGalleryReceiptPicker);
+bindSingleTapAction(sharedReceiptImportBtn, 'receipt:importGalleryModal', triggerGalleryReceiptPicker);
+
+onEl(receiptFileInput, 'change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const mime = typeof file.type === 'string' ? file.type.trim().toLowerCase() : '';
+  if (!mime.startsWith('image/') || mime.includes('svg')) {
+    showAppToast('Only PNG, JPG, or WebP receipt images are allowed.');
+    receiptFileInput.value = '';
+    return;
+  }
+  if (file.size <= 0 || file.size > MAX_RECEIPT_BYTES) {
+    showAppToast('Receipt image must be under 10 MB.');
+    receiptFileInput.value = '';
+    return;
+  }
+  try {
+    const buf = await file.arrayBuffer();
+    await openSharedReceiptModalWithPayload({
+      title: '',
+      text: '',
+      url: '',
+      fileBuffer: buf,
+      fileBlob: null,
+      fileName: file.name || 'receipt.jpg',
+      fileType: mime,
+      fileSize: buf.byteLength || file.size,
+      fileRejectedReason: '',
+      receivedAt: Date.now()
+    });
+  } catch (err) {
+    Diagnostics.recordError('GalleryImport', err);
+    showAppToast('Could not open selected image.');
+  } finally {
+    receiptFileInput.value = '';
+  }
+});
+
 bindSingleTapAction(sharedReceiptFallbackSmsBtn, 'receipt:fallbackSms', () => {
   closeSharedReceiptModal();
   openSmsParserModal();

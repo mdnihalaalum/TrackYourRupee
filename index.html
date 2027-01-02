@@ -7,7 +7,7 @@
   <meta name="theme-color" id="metaThemeDark" media="(prefers-color-scheme: dark)" content="#0B0C0E" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' https://fonts.googleapis.com 'sha256-88QphsXJQuXK9xXR175ZSMzpaq6SwzJ9u3QQ+G2wig='; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src https://accounts.google.com; form-action 'self'; object-src 'none'; base-uri 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://cdn.jsdelivr.net; style-src 'self' https://fonts.googleapis.com 'sha256-88QphsXJQuXK9xXR175ZSMzpaq6SwzJ9u3QQ+G2wig='; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self'; manifest-src 'self'; worker-src 'self' blob:; connect-src 'self' blob: https://accounts.google.com https://www.googleapis.com https://cdn.jsdelivr.net; frame-src https://accounts.google.com; form-action 'self'; object-src 'none'; base-uri 'self';" />
   <title>TrackYourRupee &bull; Daily Spend Log</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -15,12 +15,14 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=12.6-lite" />
+  <link rel="stylesheet" href="style.css?v=12.7" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
   <!-- Hidden File Input for JSON Snapshot Restore -->
   <input type="file" id="jsonRestoreInput" accept=".json,application/json" class="hidden" aria-hidden="true" />
+  <!-- Hidden File Input for In-App Gallery Receipt Import (Local OCR) -->
+  <input type="file" id="receiptFileInput" accept="image/*" class="hidden" aria-hidden="true" />
 
   <!-- First-Visit Welcome, Privacy & System Diagnostics Modal -->
   <div class="modal-backdrop welcome-backdrop hidden" id="welcomeModal" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
@@ -545,7 +547,7 @@
     </div>
   </div>
 
-  <!-- Shared Receipt Review Modal (Feature 1: PhonePe 4-Field Allowlist Intake) -->
+  <!-- Shared Receipt Review Modal (Feature 1: UPI Share & Gallery Import 4-Field Allowlist) -->
   <div class="modal-backdrop hidden" id="sharedReceiptModal" role="dialog" aria-modal="true" aria-labelledby="sharedReceiptTitle">
     <div class="modal-card receipt-review-card">
       <div class="modal-sheet-handle mobile-only" aria-hidden="true"></div>
@@ -570,7 +572,10 @@
           <img id="sharedReceiptPreviewImg" class="receipt-preview-img" alt="Temporary receipt preview" />
           <div class="receipt-file-meta muted-text" id="sharedReceiptFileMeta"></div>
           <div class="receipt-ocr-status hidden" id="sharedReceiptOcrStatus" role="status" aria-live="polite"></div>
-          <button type="button" class="btn btn-secondary btn-sm receipt-sms-fallback-btn hidden" id="sharedReceiptFallbackSmsBtn">Paste SMS Instead</button>
+          <div class="receipt-action-row">
+            <button type="button" class="btn btn-secondary btn-sm receipt-import-inline-btn" id="sharedReceiptImportBtn">Import Receipt</button>
+            <button type="button" class="btn btn-secondary btn-sm receipt-sms-fallback-btn hidden" id="sharedReceiptFallbackSmsBtn">Paste SMS Instead</button>
+          </div>
           <div class="receipt-quick-amounts" id="sharedReceiptQuickAmounts" role="group" aria-label="Quick price fills">
             <button type="button" class="bump-chip" data-receipt-amt="20">₹20</button>
             <button type="button" class="bump-chip" data-receipt-amt="50">₹50</button>
@@ -754,11 +759,11 @@
       </div>
     </header>
 
-    <!-- Scrolling Left-to-Right Notice Bar -->
+    <!-- Scrolling Notice Bar -->
     <div class="notice-bar" id="shareReceiptNoticeBar" role="status" aria-live="off">
       <div class="notice-marquee-track">
-        <span class="notice-marquee-item">UPI receipt share is dropping soon , utill then SMS paste is live.<br><center>--Happy New  Year 2027-- </center> </span>
-        <span class="notice-marquee-item" aria-hidden="true">UPI receipt share is dropping soon , utill then SMS paste is live.<br><center>--Happy New  Year 2027-- </center> </span>
+        <span class="notice-marquee-item">--Happy New Year 2027--</span>
+        <span class="notice-marquee-item" aria-hidden="true">--Happy New Year 2027--</span>
       </div>
     </div>
 
@@ -912,6 +917,10 @@
           <div class="card-header form-card-header">
             <h3>Add Expense</h3>
             <div class="module-header-right">
+              <button type="button" class="btn btn-quick-add btn-icon-label" id="openImportReceiptBtn" aria-label="Import receipt image from gallery">
+                <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+                <span>Import Receipt</span>
+              </button>
               <button type="button" class="btn btn-quick-add btn-icon-label" id="openSmsParserBtn" aria-label="Paste SMS or UPI alert">
                 <svg class="ui-svg-xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>
                 <span>Paste SMS</span>
@@ -1175,6 +1184,6 @@
     <button type="button" class="toast-undo-btn hidden" id="mobileToastUndoBtn">Undo</button>
   </div>
 
-  <script src="app.js?v=12.4"></script>
+  <script src="app.js?v=12.7"></script>
 </body>
 </html>
